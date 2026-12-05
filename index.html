@@ -347,8 +347,11 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
 .seenline { margin: 0 12px 8px; padding: 8px 10px; background: #f3ecfb; border: 1px solid #b79ae0; border-radius: 8px; color: #4d3a6b; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
 .seenline b { color: #6a35b0; }
 .seenline .btn { min-height: 38px; font-size: 14px; }
-.modbar { padding: 0 12px 8px; }
+.modbar { padding: 0 12px 8px; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; }
 .modbar .btn { width: 100%; }
+.modbar .pv-pick svg { width: 26px; height: 26px; pointer-events: none; }
+.seenline .row2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px; }
+.seenbox .hall { width: 100%; }
 .mgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .mgrid:empty { display: none; }
 .mgrid img, .hgrid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); cursor: pointer; display: block; }
@@ -412,6 +415,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>',
     down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>',
+    cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
     chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
   };
 
@@ -946,18 +950,19 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function seenCard(s, open) {
     var h = histOf(s, HPD), out = '';
-    if (h.length) out += '<div class="seenline"><div><b>Già gestito.</b> ' + seenSummary(h) + '</div><button type="button" class="btn" data-act="storico" data-sid="' + s.id + '">Vedi cosa avevo fatto e le foto</button></div>';
-    if (open) { var m = modFor(s.id); out += '<div class="modbar"><button type="button" class="btn" data-act="modulo" data-sid="' + s.id + '">' + (m ? 'Apri modulo cliente' + ((m.foto || []).length ? ' (' + m.foto.length + ' foto)' : '') : 'Compila modulo cliente') + '</button></div>'; }
+    if (h.length && !s.seenOff) out += '<div class="seenline"><div><b>Già gestito.</b> ' + seenSummary(h) + '</div><div class="row2"><button type="button" class="btn" data-act="storico" data-sid="' + s.id + '">Vedi cosa avevo fatto</button><button type="button" class="btn" data-act="hideseen" data-sid="' + s.id + '">Nascondi</button></div></div>';
+    var m = modFor(s.id), nf = m ? (m.foto || []).length : 0;
+    out += '<div class="modbar"><div class="btn primary pv-pick" title="Scatta foto">' + ICON.cam + '<input type="file" accept="image/*" capture="environment" data-cam="' + s.id + '" aria-label="Scatta foto per questo cliente"></div><button type="button" class="btn" data-act="modulo" data-sid="' + s.id + '">' + (m ? 'Apri modulo cliente' + (nf ? ' (' + nf + (nf === 1 ? ' foto)' : ' foto)') : '') : 'Compila modulo cliente') + '</button></div>';
     return out;
   }
   function seenHTML(p) {
     var items = [];
-    p.schede.forEach(function (s) { if (s.annullata) return; var h = histOf(s, p.date); if (h.length) items.push({ s: s, h: h }); });
+    p.schede.forEach(function (s) { if (s.annullata || s.seenOff) return; var h = histOf(s, p.date); if (h.length) items.push({ s: s, h: h }); });
     if (!items.length) return '';
     return '<section class="alerts seenbox" aria-label="Clienti già gestiti"><h2>Clienti già gestiti (' + items.length + ')</h2><p>Questi nominativi sono già passati da te. Tocca per rivedere cosa avevi fatto e le foto.</p>' +
       items.map(function (it) {
-        return '<div class="al"><b>' + esc(it.s.nome || 'Senza nome') + '</b><div class="diff">' + seenSummary(it.h) + '</div><div class="row" style="grid-template-columns:1fr"><button type="button" class="btn" data-act="storico" data-sid="' + it.s.id + '">Vedi storico e foto</button></div></div>';
-      }).join('') + '</section>';
+        return '<div class="al"><b>' + esc(it.s.nome || 'Senza nome') + '</b><div class="diff">' + seenSummary(it.h) + '</div><div class="row"><button type="button" class="btn" data-act="storico" data-sid="' + it.s.id + '">Vedi storico e foto</button><button type="button" class="btn" data-act="hideseen" data-sid="' + it.s.id + '">Nascondi</button></div></div>';
+      }).join('') + '<button type="button" class="btn hall" data-act="hideseenall">Nascondi tutti gli avvisi</button></section>';
   }
   /* se carico di nuovo il planning dello stesso giorno, i moduli già compilati restano agganciati allo stesso cliente */
   function relinkMods(p) {
@@ -1006,7 +1011,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
       var id = 'mf-' + f[0];
       h += '<div class="fld"><label for="' + id + '">' + f[1] + '</label>' + (f[2] === 'area' ? '<textarea id="' + id + '" data-mf="' + f[0] + '">' + esc(v(f[0])) + '</textarea>' : '<input id="' + id + '" type="' + f[2] + '" data-mf="' + f[0] + '" autocomplete="off" value="' + esc(v(f[0])) + '">') + '</div>';
     });
-    h += '<h3 class="pv-h">Foto</h3><div class="pv-row"><div class="btn primary pv-pick">Scatta foto<input type="file" id="md-cam" accept="image/*" capture="environment" aria-label="Scatta foto"></div><div class="btn pv-pick">Dalla galleria<input type="file" id="md-gal" accept="image/*" multiple aria-label="Scegli foto dalla galleria"></div></div>';
+    h += '<h3 class="pv-h">Foto</h3><div class="pv-row"><div class="btn primary pv-pick">' + ICON.cam + 'Scatta foto<input type="file" id="md-cam" accept="image/*" capture="environment" aria-label="Scatta foto"></div><div class="btn pv-pick">Dalla galleria<input type="file" id="md-gal" accept="image/*" multiple aria-label="Scegli foto dalla galleria"></div></div>';
     h += '<div class="mgrid">' + (m ? m.foto : []).map(function (id) { return '<img data-foto="' + id + '" data-fm="' + m.id + '" alt="Foto" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">'; }).join('') + '</div>';
     h += '<p class="pv-hint" id="md-msg">' + (MOD.ok ? (m && m.foto.length ? m.foto.length + (m.foto.length === 1 ? ' foto salvata' : ' foto salvate') + ' su questo telefono.' : 'Le foto restano su questo telefono.') : 'Attenzione: questo telefono non permette l’archivio, il modulo resta solo finché l’app è aperta.') + '</p>';
     if (m) h += '<button type="button" class="btn danger' + (M.cf ? ' on' : '') + '" data-md="delmod">' + (M.cf ? 'Tocca ancora per eliminare modulo e foto' : 'Elimina questo modulo') + '</button>';
@@ -1030,7 +1035,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     if (!files || !files.length || !M) return;
     var m = ensureMod(), msg = $('#md-msg'), n = 0;
     for (var i = 0; i < files.length; i++) {
-      if (msg) msg.textContent = 'Salvo la foto ' + (i + 1) + ' di ' + files.length + '…';
+      if (M.quiet) note('Salvo la foto…'); else if (msg) msg.textContent = 'Salvo la foto ' + (i + 1) + ' di ' + files.length + '…';
       var im = await new Promise(function (res) { pvReadFile(files[i], res); });
       if (!im) continue;
       var data = pvDown(im, 1400, 'image/jpeg', 0.8), thumb = pvDown(im, 260, 'image/jpeg', 0.7), id = 'f' + rid();
@@ -1038,7 +1043,9 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
       if (!ok) MOD.mem[id] = { id: id, mod: m.id, data: data, thumb: thumb };
       MOD.thumbs[id] = thumb; m.foto.push(id); n++;
     }
-    modSave(m); modFlush(); HC = {}; renderMod();
+    modSave(m); modFlush(); HC = {};
+    if (M.quiet) { M = null; render(); note(n ? 'Foto salvata nel modulo del cliente.' : 'Non sono riuscito a leggere la foto. Riprova.', !n); return; }
+    renderMod();
     if (!n) { var mm = $('#md-msg'); if (mm) mm.textContent = 'Non sono riuscito a leggere la foto. Riprova.'; }
   }
   var LB = null;
@@ -1079,7 +1086,14 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     var m = ensureMod(); m[t.dataset.mf] = t.value; modSave(m);
   });
   document.addEventListener('change', function (e) {
-    var t = e.target; if (!t || (t.id !== 'md-cam' && t.id !== 'md-gal')) return;
+    var t = e.target; if (!t) return;
+    if (t.dataset && t.dataset.cam) {
+      var cs = t.dataset.cam, pid = null, cf = Array.prototype.slice.call(t.files || []); t.value = '';
+      Object.keys(S.plannings).forEach(function (k) { if ((S.plannings[k].schede || []).some(function (x) { return x.id === cs; })) pid = k; });
+      if (pid && cf.length) { M = { sid: cs, pid: pid, cf: false, quiet: true }; addPhotos(cf); }
+      return;
+    }
+    if (t.id !== 'md-cam' && t.id !== 'md-gal') return;
     var files = Array.prototype.slice.call(t.files || []); t.value = ''; addPhotos(files);
   });
 
@@ -1105,7 +1119,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     var open = S.open === s.id, a = addr(s);
     var h = '<li class="card' + (open ? ' open' : '') + (s.annullata ? ' void' : s.fatta ? ' done' : ' todo') + '" data-sid="' + s.id + '"><div class="body">';
     h += '<button class="head" type="button" data-act="toggle" data-sid="' + s.id + '" aria-expanded="' + open + '"><span class="ord num">' + (i + 1) + '</span><span><span class="nm"><span id="h-nome-' + s.id + '">' + esc(s.nome || 'Senza nome') + '</span>' +
-      (s.annullata ? '' : '<span class="badge ' + (s.fatta ? 'done">Fatta' : 'todo">Da fare') + '</span>') + (histOf(s, HPD).length ? '<span class="badge seen">Già gestito</span>' : '') + (s.avviso ? '<span class="badge">Dati cambiati</span>' : '') + (s.manuale ? '<span class="badge man">Aggiunta</span>' : '') + '</span><span class="sub" id="h-sub-' + s.id + '">' + subHTML(s) + '</span><span class="sub app-line" id="h-app-' + s.id + '"' + (s.caldaia ? '' : ' hidden') + '>' + appHTML(s) + '</span><span class="sub app-line" id="h-desc-' + s.id + '"' + (s.dettagli ? '' : ' hidden') + '>' + descHTML(s) + '</span></span>' + ICON.chev + '</button>';
+      (s.annullata ? '' : '<span class="badge ' + (s.fatta ? 'done">Fatta' : 'todo">Da fare') + '</span>') + (histOf(s, HPD).length && !s.seenOff ? '<span class="badge seen">Già gestito</span>' : '') + (s.avviso ? '<span class="badge">Dati cambiati</span>' : '') + (s.manuale ? '<span class="badge man">Aggiunta</span>' : '') + '</span><span class="sub" id="h-sub-' + s.id + '">' + subHTML(s) + '</span><span class="sub app-line" id="h-app-' + s.id + '"' + (s.caldaia ? '' : ' hidden') + '>' + appHTML(s) + '</span><span class="sub app-line" id="h-desc-' + s.id + '"' + (s.dettagli ? '' : ' hidden') + '>' + descHTML(s) + '</span></span>' + ICON.chev + '</button>';
     h += '<div class="lines">';
     h += a ? '<a class="line" id="l-maps-' + s.id + '" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a) + '">' + ICON.pin + '<span class="txt">' + esc(a) + '</span></a>' : '<span class="line miss" id="l-maps-' + s.id + '">' + ICON.pin + '<span class="txt">Indirizzo mancante</span></span>';
     h += s.telefono ? '<div class="line-tel"><span class="line" id="l-tel-' + s.id + '">' + ICON.tel + '<span class="txt num">' + telHTML(s.telefono) + '</span></span><button type="button" class="mini" data-act="copy" data-v="' + esc(s.telefono) + '" aria-label="Copia numero">' + ICON.copy + '</button></div>' :
@@ -1905,6 +1919,8 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     var a = b.dataset.act, sid = b.dataset.sid, p = current(), s = sid ? (S.view === 'detail' ? (S.plannings[S.detailId].schede.filter(function (x) { return x.id === sid; })[0]) : findS(sid)) : null;
     if (a === 'prev') { S.menu = false; render(); pvOpen(); }
     else if ((a === 'modulo' || a === 'storico') && s) { openMod(s, S.view === 'detail' ? S.detailId : (p && p.id)); }
+    else if (a === 'hideseen' && s) { var PP = S.view === 'detail' ? S.plannings[S.detailId] : p; s.seenOff = true; if (PP) touch(PP); render(); note('Avviso nascosto. Lo storico resta nel modulo del cliente.'); }
+    else if (a === 'hideseenall' && p) { p.schede.forEach(function (x) { x.seenOff = true; }); touch(p); render(); note('Avvisi nascosti. Lo storico resta nel modulo di ogni cliente.'); }
     else if (a === 'newblank') {
       if (S.cf !== 'blank') { S.cf = 'blank'; render(); return; }
       var cu = current(), msg0 = 'Pagina vuota pronta: tocca + Scheda.';
