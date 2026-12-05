@@ -1,4 +1,6 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Civitech Planning</title><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Civitech Planning"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Civitech Planning</title>
+<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
@@ -336,6 +338,33 @@ details > summary .ico { color: var(--accent); }
 
 label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; }
 .line-tel a.tl { color: inherit; text-decoration: underline; padding: 8px 2px; display: inline-block; }
+
+/* v34: modulo intervento, storico cliente, planning vuoto */
+.badge.seen { background: #6a35b0; color: #fff; }
+.alerts.seenbox { background: #f3ecfb; border-color: #b79ae0; }
+.alerts.seenbox h2 { color: #6a35b0; }
+.alerts.seenbox p { color: #4d3a6b; }
+.seenline { margin: 0 12px 8px; padding: 8px 10px; background: #f3ecfb; border: 1px solid #b79ae0; border-radius: 8px; color: #4d3a6b; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.seenline b { color: #6a35b0; }
+.seenline .btn { min-height: 38px; font-size: 14px; }
+.modbar { padding: 0 12px 8px; }
+.modbar .btn { width: 100%; }
+.mgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.mgrid:empty { display: none; }
+.mgrid img, .hgrid img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); cursor: pointer; display: block; }
+.hgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.hist .diff { margin-top: 2px; }
+.hist .diff .l { color: var(--muted); }
+.hist .why { font-size: 12px; color: var(--muted); }
+#mod { padding-left: 0; padding-right: 0; }
+#lb { position: fixed; inset: 0; z-index: 40; background: #000; display: flex; flex-direction: column; }
+#lb[hidden] { display: none; }
+#lb img { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+#lb .lb-act { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 16px calc(14px + env(safe-area-inset-bottom, 0px)); background: #000; }
+#lb .btn:not(.danger) { color: #14191e; }
+#lb .btn.danger { background: #fff; }
+#lb .btn.danger.on { background: var(--danger); color: #fff; }
+.menu .hint { margin: 0; color: var(--muted); font-size: 12px; }
 </style>
 
 <button id="splash" type="button" aria-label="Entra in Civitech Planning">
@@ -349,6 +378,8 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
 <main class="wrap" id="main" aria-live="polite"></main>
 <div id="ring" hidden></div>
 <div id="toast" hidden></div>
+<div id="mod" class="prev" hidden></div>
+<div id="lb" hidden><img id="lb-img" alt="Foto"><div class="lb-act"><button type="button" class="btn" data-lb="close">Chiudi</button><button type="button" class="btn danger" data-lb="del" hidden>Elimina foto</button></div></div>
 <input type="file" id="file" accept="application/pdf,image/*" tabindex="-1" aria-hidden="true" style="position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none">
 
 <script>
@@ -394,13 +425,6 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   window.addEventListener('error', function (e) { dlog('ERRORE: ' + (e.message || e.error) + (e.lineno ? ' (riga ' + e.lineno + ')' : '')); });
   window.addEventListener('unhandledrejection', function (e) { var r = e.reason; dlog('ERRORE promessa: ' + ((r && (r.code || r.message)) || String(r))); });
-  /* fuori da Claude (per esempio su GitHub Pages) non c'è il servizio di download: il file si scarica con un normale collegamento */
-  var fileSaver = { save: async function (o) {
-    var type = /\.pdf$/i.test(o.filename) ? 'application/pdf' : /\.jpe?g$/i.test(o.filename) ? 'image/jpeg' : 'application/octet-stream';
-    var url = URL.createObjectURL(new Blob([o.data], { type: type })), a = document.createElement('a');
-    a.href = url; a.download = o.filename; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-  } };
   var cap = async function (n) { try { return window.claude ? await window.claude.use(n) : null; } catch (e) { return null; } };
   var sampleFn = null, imgMax = 0, dict = null, dictTarget = null, dictOn = false, base = null;
   var LS = 'civitech-planning-v1';
@@ -709,6 +733,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
       var p = { id: rid(), date: date || todayStr(), status: 'current', createdAt: Date.now(), updatedAt: Date.now(), fonte: file.name || '', schede: schede, avvisi: avvisi };
       S.plannings[p.id] = p; saveP(p.id);
       schede.forEach(rubricaPut);
+      relinkMods(p);
       S.open = null; S.busy = null; S.fired = {}; saveFired(); render();
       note(old ? 'Planning del ' + fmtShort(oldDate) + ' archiviato. Caricate ' + schede.length + ' schede.' : 'Caricate ' + schede.length + ' schede.');
     } catch (e) {
@@ -840,18 +865,254 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 4200);
   }
 
+
+  /* ---------- v34: modulo intervento (solo su questo telefono) e storico cliente ---------- */
+  var HC = {}, HPD = '';
+  var MOD = { db: null, ok: false, list: {}, mem: {}, thumbs: {}, t: {} };
+  var MF = [['data', 'Data intervento', 'date'], ['caldaia', 'Apparecchio', 'text'], ['matricola', 'Matricola / modello', 'text'], ['lavoro', 'Lavoro eseguito', 'area'], ['materiali', 'Materiali e ricambi usati', 'area'], ['problemi', 'Problemi trovati / da ricordare', 'area'], ['prossima', 'Per la prossima volta', 'area']];
+  function idbOpen() {
+    return new Promise(function (res) {
+      try {
+        var rq = indexedDB.open('civitech-moduli', 1);
+        rq.onupgradeneeded = function () { var d = rq.result; if (!d.objectStoreNames.contains('moduli')) d.createObjectStore('moduli', { keyPath: 'id' }); if (!d.objectStoreNames.contains('foto')) d.createObjectStore('foto', { keyPath: 'id' }); };
+        rq.onsuccess = function () { res(rq.result); };
+        rq.onerror = function () { res(null); };
+        rq.onblocked = function () { res(null); };
+      } catch (e) { res(null); }
+    });
+  }
+  function idbAll(store) { return new Promise(function (res) { if (!MOD.db) { res([]); return; } try { var rq = MOD.db.transaction(store, 'readonly').objectStore(store).getAll(); rq.onsuccess = function () { res(rq.result || []); }; rq.onerror = function () { res([]); }; } catch (e) { res([]); } }); }
+  function idbGet(store, id) { return new Promise(function (res) { if (!MOD.db) { res(null); return; } try { var rq = MOD.db.transaction(store, 'readonly').objectStore(store).get(id); rq.onsuccess = function () { res(rq.result || null); }; rq.onerror = function () { res(null); }; } catch (e) { res(null); } }); }
+  function idbPut(store, obj) { return new Promise(function (res) { if (!MOD.db) { res(false); return; } try { var tx = MOD.db.transaction(store, 'readwrite'); tx.objectStore(store).put(obj); tx.oncomplete = function () { res(true); }; tx.onerror = tx.onabort = function () { res(false); }; } catch (e) { res(false); } }); }
+  function idbDel(store, id) { return new Promise(function (res) { if (!MOD.db) { res(false); return; } try { var tx = MOD.db.transaction(store, 'readwrite'); tx.objectStore(store).delete(id); tx.oncomplete = function () { res(true); }; tx.onerror = tx.onabort = function () { res(false); }; } catch (e) { res(false); } }); }
+  async function modInit() {
+    MOD.db = await idbOpen(); MOD.ok = !!MOD.db;
+    if (MOD.db) {
+      var all = await idbAll('moduli'); all.forEach(function (m) { if (m && m.id) { m.foto = m.foto || []; MOD.list[m.id] = m; } });
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+    }
+    dlog('moduli: archivio ' + (MOD.ok ? 'ok' : 'NON disponibile') + ', ' + Object.keys(MOD.list).length + ' moduli');
+  }
+  function modFlush() { Object.keys(MOD.t).forEach(function (id) { clearTimeout(MOD.t[id]); delete MOD.t[id]; if (MOD.list[id]) idbPut('moduli', MOD.list[id]); }); }
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') modFlush(); });
+  window.addEventListener('pagehide', modFlush);
+  function modSave(m) { m.updatedAt = Date.now(); clearTimeout(MOD.t[m.id]); MOD.t[m.id] = setTimeout(function () { delete MOD.t[m.id]; idbPut('moduli', m).then(function (ok) { if (!ok && MOD.ok) dlog('modulo NON salvato'); }); }, 400); }
+  function modFor(sid) { var k; for (k in MOD.list) if (MOD.list[k].sid === sid) return MOD.list[k]; return null; }
+  function fotoGet(id) { if (MOD.mem[id]) return Promise.resolve(MOD.mem[id]); return idbGet('foto', id); }
+
+  /* riconoscimento dello stesso cliente: nome, indirizzo (via + civico + comune) o telefono */
+  function sig(x) {
+    var tel = String(x.telefono || '').match(/\d[\d\s.\/-]{4,}\d/g) || [];
+    return {
+      n: norm(x.nome),
+      a: (norm(x.via).length >= 3 && norm(x.civico)) ? norm(x.via) + '|' + norm(x.civico) + '|' + norm(x.comune) : '',
+      t: tel.map(function (v) { var d = v.replace(/\D/g, ''); return d.length >= 6 ? d.slice(-8) : ''; }).filter(Boolean)
+    };
+  }
+  function whyMatch(A, B) {
+    var r = [];
+    if (A.n.length >= 4 && A.n === B.n) r.push('stesso nome');
+    if (A.a && A.a === B.a) r.push('stesso indirizzo');
+    if (A.t.some(function (t) { return B.t.indexOf(t) >= 0; })) r.push('stesso telefono');
+    return r;
+  }
+  function findAnySc(sid) { var k, P, i; for (k in S.plannings) { P = S.plannings[k]; for (i = 0; i < (P.schede || []).length; i++) if (P.schede[i].id === sid) return P.schede[i]; } return null; }
+  function histOf(s, pdate) {
+    if (HC[s.id]) return HC[s.id];
+    var A = sig(s), out = [], seen = {};
+    if (!A.n && !A.a && !A.t.length) return (HC[s.id] = []);
+    Object.keys(MOD.list).forEach(function (k) {
+      var m = MOD.list[k]; if (m.sid === s.id) return;
+      if (m.pdate && m.pdate === pdate) return;
+      var w = whyMatch(A, sig(m)); if (!w.length) return;
+      seen[m.sid] = 1; out.push({ m: m, sc: findAnySc(m.sid), why: w, date: m.data || m.pdate || '' });
+    });
+    Object.keys(S.plannings).forEach(function (pk) {
+      var P = S.plannings[pk]; if (!P.schede || P.date === pdate) return;
+      P.schede.forEach(function (x) {
+        if (x.id === s.id || seen[x.id] || x.annullata) return;
+        if (!(x.fatta || x.note || x.pag)) return;
+        var w = whyMatch(A, sig(x)); if (!w.length) return;
+        seen[x.id] = 1; out.push({ sc: x, m: modFor(x.id), why: w, date: P.date || '' });
+      });
+    });
+    out.sort(function (a, b) { return (b.date || '').localeCompare(a.date || ''); });
+    return (HC[s.id] = out);
+  }
+  function seenSummary(h) {
+    var photos = 0; h.forEach(function (e) { if (e.m) photos += (e.m.foto || []).length; });
+    var last = h[0] && h[0].date;
+    return 'Ultima volta ' + (last ? esc(fmtShort(last)) : 'data non nota') + ' · ' + h.length + (h.length === 1 ? ' intervento' : ' interventi') + (photos ? ' · ' + photos + (photos === 1 ? ' foto' : ' foto') : '');
+  }
+  function seenCard(s, open) {
+    var h = histOf(s, HPD), out = '';
+    if (h.length) out += '<div class="seenline"><div><b>Già gestito.</b> ' + seenSummary(h) + '</div><button type="button" class="btn" data-act="storico" data-sid="' + s.id + '">Vedi cosa avevo fatto e le foto</button></div>';
+    if (open) { var m = modFor(s.id); out += '<div class="modbar"><button type="button" class="btn" data-act="modulo" data-sid="' + s.id + '">' + (m ? 'Apri modulo cliente' + ((m.foto || []).length ? ' (' + m.foto.length + ' foto)' : '') : 'Compila modulo cliente') + '</button></div>'; }
+    return out;
+  }
+  function seenHTML(p) {
+    var items = [];
+    p.schede.forEach(function (s) { if (s.annullata) return; var h = histOf(s, p.date); if (h.length) items.push({ s: s, h: h }); });
+    if (!items.length) return '';
+    return '<section class="alerts seenbox" aria-label="Clienti già gestiti"><h2>Clienti già gestiti (' + items.length + ')</h2><p>Questi nominativi sono già passati da te. Tocca per rivedere cosa avevi fatto e le foto.</p>' +
+      items.map(function (it) {
+        return '<div class="al"><b>' + esc(it.s.nome || 'Senza nome') + '</b><div class="diff">' + seenSummary(it.h) + '</div><div class="row" style="grid-template-columns:1fr"><button type="button" class="btn" data-act="storico" data-sid="' + it.s.id + '">Vedi storico e foto</button></div></div>';
+      }).join('') + '</section>';
+  }
+  /* se carico di nuovo il planning dello stesso giorno, i moduli già compilati restano agganciati allo stesso cliente */
+  function relinkMods(p) {
+    Object.keys(MOD.list).forEach(function (k) {
+      var m = MOD.list[k]; if (m.pdate !== p.date || m.pid === p.id) return;
+      var A = sig(m), hit = null;
+      p.schede.forEach(function (x) { if (!hit && !modFor(x.id) && whyMatch(A, sig(x)).length) hit = x; });
+      if (hit) { m.sid = hit.id; m.pid = p.id; modSave(m); }
+    });
+    HC = {};
+  }
+
+  /* ---- schermata modulo ---- */
+  var M = null;
+  function modScheda() { var P = M && S.plannings[M.pid]; return P ? P.schede.filter(function (x) { return x.id === M.sid; })[0] : null; }
+  function ensureMod() {
+    var s = modScheda(), m = modFor(M.sid); if (m) return m;
+    var P = S.plannings[M.pid];
+    m = { id: 'm' + rid(), sid: s.id, pid: P.id, pdate: P.date, nome: s.nome, via: s.via, civico: s.civico, comune: s.comune, telefono: s.telefono, data: P.date, caldaia: s.caldaia || '', matricola: '', lavoro: '', materiali: '', problemi: '', prossima: '', foto: [], createdAt: Date.now(), updatedAt: Date.now() };
+    MOD.list[m.id] = m; HC = {}; return m;
+  }
+  function histEntryHTML(e) {
+    var sc = e.sc, m = e.m, rows = [], d = e.date;
+    if (sc) {
+      if (sc.lavorazione) rows.push(['Intervento', sc.lavorazione]);
+      if (sc.dettagli) rows.push(['Descrizione', sc.dettagli]);
+      if (sc.note) rows.push(['Note', sc.note]);
+      if (sc.pag && !sc.annullata) rows.push(['Pagato', (sc.pag === 'pos' ? 'POS' : sc.pag === 'bollino' ? 'bollini' : 'contanti') + ' ' + eur(sc.pagImporto)]);
+    }
+    if (m) MF.forEach(function (f) { if (f[0] !== 'data' && m[f[0]] && !(f[0] === 'caldaia' && sc && sc.caldaia === m.caldaia)) rows.push([f[1], m[f[0]]]); });
+    var ph = (m && m.foto || []).map(function (id) { return '<img data-foto="' + id + '" data-fm="' + m.id + '" alt="Foto" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">'; }).join('');
+    return '<div class="al hist"><div><b>' + (d ? esc(fmtShort(d)) : 'Data non nota') + '</b> <span class="why">(' + esc(e.why.join(', ')) + ')</span></div>' +
+      (rows.length ? rows.map(function (r) { return '<div class="diff"><span class="l">' + esc(r[0]) + ':</span> ' + esc(r[1]) + '</div>'; }).join('') : '<div class="diff"><span class="l">Nessun dettaglio salvato.</span></div>') +
+      (ph ? '<div class="hgrid">' + ph + '</div>' : '') + '</div>';
+  }
+  function modHTML() {
+    var s = modScheda(); if (!s) return '<div class="pv-top"><h2>Modulo</h2><button type="button" class="btn" data-md="close">Chiudi</button></div><p class="foot">Scheda non trovata.</p>';
+    var m = modFor(M.sid), P = S.plannings[M.pid], pdate = P ? P.date : '';
+    var v = function (f) { return m ? (m[f] == null ? '' : m[f]) : (f === 'data' ? pdate : f === 'caldaia' ? (s.caldaia || '') : ''); };
+    var h = '<div class="pv-top"><h2>Modulo intervento</h2><button type="button" class="btn" data-md="close">Chiudi</button></div><div class="wrap pv-body">';
+    h += '<div class="ro-banner"><b style="text-transform:none">' + esc(s.nome || 'Senza nome') + '</b><span class="foot" style="text-align:left">' + esc(addr(s) || 'Indirizzo mancante') + (s.telefono ? ' · ' + esc(s.telefono) : '') + '</span><span class="foot" style="text-align:left">Planning del ' + esc(fmtShort(pdate)) + (s.lavorazione ? ' · ' + esc(s.lavorazione) : '') + '</span></div>';
+    var hist = histOf(s, pdate);
+    if (hist.length) h += '<section class="alerts seenbox"><h2>Già gestito (' + hist.length + ')</h2><p>Cosa avevi fatto le volte precedenti, con le foto. Tocca una foto per ingrandirla.</p>' + hist.slice(0, 20).map(histEntryHTML).join('') + '</section>';
+    h += '<p class="pv-warn">Il modulo resta solo su questo telefono. Non va in stampa: nel PDF ci sono solo gli interventi.</p>';
+    MF.forEach(function (f) {
+      var id = 'mf-' + f[0];
+      h += '<div class="fld"><label for="' + id + '">' + f[1] + '</label>' + (f[2] === 'area' ? '<textarea id="' + id + '" data-mf="' + f[0] + '">' + esc(v(f[0])) + '</textarea>' : '<input id="' + id + '" type="' + f[2] + '" data-mf="' + f[0] + '" autocomplete="off" value="' + esc(v(f[0])) + '">') + '</div>';
+    });
+    h += '<h3 class="pv-h">Foto</h3><div class="pv-row"><div class="btn primary pv-pick">Scatta foto<input type="file" id="md-cam" accept="image/*" capture="environment" aria-label="Scatta foto"></div><div class="btn pv-pick">Dalla galleria<input type="file" id="md-gal" accept="image/*" multiple aria-label="Scegli foto dalla galleria"></div></div>';
+    h += '<div class="mgrid">' + (m ? m.foto : []).map(function (id) { return '<img data-foto="' + id + '" data-fm="' + m.id + '" alt="Foto" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==">'; }).join('') + '</div>';
+    h += '<p class="pv-hint" id="md-msg">' + (MOD.ok ? (m && m.foto.length ? m.foto.length + (m.foto.length === 1 ? ' foto salvata' : ' foto salvate') + ' su questo telefono.' : 'Le foto restano su questo telefono.') : 'Attenzione: questo telefono non permette l’archivio, il modulo resta solo finché l’app è aperta.') + '</p>';
+    if (m) h += '<button type="button" class="btn danger' + (M.cf ? ' on' : '') + '" data-md="delmod">' + (M.cf ? 'Tocca ancora per eliminare modulo e foto' : 'Elimina questo modulo') + '</button>';
+    return h + '</div>';
+  }
+  function hydrateFoto() {
+    document.querySelectorAll('#mod img[data-foto]').forEach(function (im) {
+      var id = im.dataset.foto;
+      if (MOD.thumbs[id]) { im.src = MOD.thumbs[id]; return; }
+      fotoGet(id).then(function (r) { if (r) { MOD.thumbs[id] = r.thumb || r.data; im.src = MOD.thumbs[id]; } });
+    });
+  }
+  function renderMod() { var el = $('#mod'); if (!el || !M) return; var y = el.scrollTop; el.innerHTML = modHTML(); el.scrollTop = y; hydrateFoto(); }
+  function openMod(s, pid) {
+    M = { sid: s.id, pid: pid, cf: false };
+    var m = modFor(s.id); if (m) { ['nome', 'via', 'civico', 'comune', 'telefono'].forEach(function (k) { m[k] = s[k]; }); modSave(m); }
+    var el = $('#mod'); el.hidden = false; document.body.style.overflow = 'hidden'; renderMod(); el.scrollTop = 0;
+  }
+  function closeMod() { modFlush(); M = null; var el = $('#mod'); if (el) { el.hidden = true; el.innerHTML = ''; } document.body.style.overflow = ''; HC = {}; render(); }
+  async function addPhotos(files) {
+    if (!files || !files.length || !M) return;
+    var m = ensureMod(), msg = $('#md-msg'), n = 0;
+    for (var i = 0; i < files.length; i++) {
+      if (msg) msg.textContent = 'Salvo la foto ' + (i + 1) + ' di ' + files.length + '…';
+      var im = await new Promise(function (res) { pvReadFile(files[i], res); });
+      if (!im) continue;
+      var data = pvDown(im, 1400, 'image/jpeg', 0.8), thumb = pvDown(im, 260, 'image/jpeg', 0.7), id = 'f' + rid();
+      var ok = await idbPut('foto', { id: id, mod: m.id, data: data, thumb: thumb });
+      if (!ok) MOD.mem[id] = { id: id, mod: m.id, data: data, thumb: thumb };
+      MOD.thumbs[id] = thumb; m.foto.push(id); n++;
+    }
+    modSave(m); modFlush(); HC = {}; renderMod();
+    if (!n) { var mm = $('#md-msg'); if (mm) mm.textContent = 'Non sono riuscito a leggere la foto. Riprova.'; }
+  }
+  var LB = null;
+  function openLb(fid, mid) {
+    fotoGet(fid).then(function (r) {
+      if (!r) return;
+      var m = modFor(M && M.sid); LB = { id: fid, own: !!(m && m.id === mid && m.foto.indexOf(fid) >= 0), cf: false };
+      $('#lb-img').src = r.data || r.thumb; var d = $('#lb [data-lb="del"]'); d.hidden = !LB.own; d.classList.remove('on'); d.textContent = 'Elimina foto'; $('#lb').hidden = false;
+    });
+  }
+  function closeLb() { $('#lb').hidden = true; $('#lb-img').removeAttribute('src'); LB = null; }
+  document.addEventListener('click', async function (e) {
+    var l = e.target.closest && e.target.closest('[data-lb]');
+    if (l) {
+      if (l.dataset.lb === 'close') { closeLb(); return; }
+      if (l.dataset.lb === 'del' && LB && LB.own) {
+        if (!LB.cf) { LB.cf = true; l.classList.add('on'); l.textContent = 'Tocca ancora per eliminare'; return; }
+        var m = modFor(M.sid); m.foto = m.foto.filter(function (x) { return x !== LB.id; });
+        await idbDel('foto', LB.id); delete MOD.mem[LB.id]; delete MOD.thumbs[LB.id]; modSave(m); modFlush(); HC = {}; closeLb(); renderMod();
+      }
+      return;
+    }
+    var b = e.target.closest && e.target.closest('#mod [data-md]');
+    if (b) {
+      if (b.dataset.md === 'close') { closeMod(); return; }
+      if (b.dataset.md === 'delmod') {
+        if (!M.cf) { M.cf = true; renderMod(); return; }
+        var mm = modFor(M.sid); if (mm) { for (var i = 0; i < mm.foto.length; i++) { await idbDel('foto', mm.foto[i]); delete MOD.mem[mm.foto[i]]; delete MOD.thumbs[mm.foto[i]]; } clearTimeout(MOD.t[mm.id]); delete MOD.t[mm.id]; await idbDel('moduli', mm.id); delete MOD.list[mm.id]; }
+        HC = {}; M.cf = false; renderMod(); note('Modulo eliminato.');
+      }
+      return;
+    }
+    var im = e.target.closest && e.target.closest('#mod img[data-foto]');
+    if (im) openLb(im.dataset.foto, im.dataset.fm);
+  });
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!M || !t || !t.dataset || !t.dataset.mf) return;
+    var m = ensureMod(); m[t.dataset.mf] = t.value; modSave(m);
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!t || (t.id !== 'md-cam' && t.id !== 'md-gal')) return;
+    var files = Array.prototype.slice.call(t.files || []); t.value = ''; addPhotos(files);
+  });
+
+  /* ---- planning vuoto / cancella tutto ---- */
+  function dropRemote(id) {
+    if (S.mode !== 'db' || !base) return;
+    try {
+      var d = base.collection('plannings').doc(id), mark = function () { return d.set({ id: id, status: 'deleted', schede: [], deletedAt: Date.now() }); };
+      var f = typeof d.delete === 'function' ? d.delete() : mark();
+      withTimeout(Promise.resolve(f), 12000).catch(function () { try { return withTimeout(Promise.resolve(mark()), 12000); } catch (x) {} }).catch(function () {});
+    } catch (x) {}
+  }
+  function dropPlanning(id) { clearTimeout(timers[id]); delete pend[id]; delete again[id]; delete S.plannings[id]; dropRemote(id); }
+  function startBlank() {
+    var inh = null; archived().forEach(function (q) { if (!inh && q.schede && q.schede[0]) inh = q.schede[0]; });
+    var np = { id: rid(), date: todayStr(), status: 'current', createdAt: Date.now(), updatedAt: Date.now(), fonte: '', schede: [], avvisi: [] };
+    if (inh) { np.azienda = inh.azienda || ''; np.tecnico = inh.tecnico || ''; }
+    S.plannings[np.id] = np; saveP(np.id); S.menu = false; S.cf = null; S.view = 'oggi'; S.open = null; S.fired = {}; saveFired(); HC = {}; render(); window.scrollTo(0, 0);
+  }
+
   /* ---------- schermate ---------- */
   function cardHTML(s, i, ro) {
     var open = S.open === s.id, a = addr(s);
     var h = '<li class="card' + (open ? ' open' : '') + (s.annullata ? ' void' : s.fatta ? ' done' : ' todo') + '" data-sid="' + s.id + '"><div class="body">';
     h += '<button class="head" type="button" data-act="toggle" data-sid="' + s.id + '" aria-expanded="' + open + '"><span class="ord num">' + (i + 1) + '</span><span><span class="nm"><span id="h-nome-' + s.id + '">' + esc(s.nome || 'Senza nome') + '</span>' +
-      (s.annullata ? '' : '<span class="badge ' + (s.fatta ? 'done">Fatta' : 'todo">Da fare') + '</span>') + (s.avviso ? '<span class="badge">Dati cambiati</span>' : '') + (s.manuale ? '<span class="badge man">Aggiunta</span>' : '') + '</span><span class="sub" id="h-sub-' + s.id + '">' + subHTML(s) + '</span><span class="sub app-line" id="h-app-' + s.id + '"' + (s.caldaia ? '' : ' hidden') + '>' + appHTML(s) + '</span><span class="sub app-line" id="h-desc-' + s.id + '"' + (s.dettagli ? '' : ' hidden') + '>' + descHTML(s) + '</span></span>' + ICON.chev + '</button>';
+      (s.annullata ? '' : '<span class="badge ' + (s.fatta ? 'done">Fatta' : 'todo">Da fare') + '</span>') + (histOf(s, HPD).length ? '<span class="badge seen">Già gestito</span>' : '') + (s.avviso ? '<span class="badge">Dati cambiati</span>' : '') + (s.manuale ? '<span class="badge man">Aggiunta</span>' : '') + '</span><span class="sub" id="h-sub-' + s.id + '">' + subHTML(s) + '</span><span class="sub app-line" id="h-app-' + s.id + '"' + (s.caldaia ? '' : ' hidden') + '>' + appHTML(s) + '</span><span class="sub app-line" id="h-desc-' + s.id + '"' + (s.dettagli ? '' : ' hidden') + '>' + descHTML(s) + '</span></span>' + ICON.chev + '</button>';
     h += '<div class="lines">';
     h += a ? '<a class="line" id="l-maps-' + s.id + '" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(a) + '">' + ICON.pin + '<span class="txt">' + esc(a) + '</span></a>' : '<span class="line miss" id="l-maps-' + s.id + '">' + ICON.pin + '<span class="txt">Indirizzo mancante</span></span>';
     h += s.telefono ? '<div class="line-tel"><span class="line" id="l-tel-' + s.id + '">' + ICON.tel + '<span class="txt num">' + telHTML(s.telefono) + '</span></span><button type="button" class="mini" data-act="copy" data-v="' + esc(s.telefono) + '" aria-label="Copia numero">' + ICON.copy + '</button></div>' :
       '<span class="line miss" id="l-tel-' + s.id + '">' + ICON.tel + '<span class="txt">Telefono mancante</span></span>';
     if (!ro) h += alarmDetails(s);
     h += '</div>';
+    h += seenCard(s, open);
     if (ro) {
       h += '<div class="pay"><div class="ro-pay">' + (s.annullata ? 'Annullata da ufficio' : s.pag ? 'Pagato con <b>' + (s.pag === 'pos' ? 'POS/Bancomat' : s.pag === 'bollino' ? 'bollini' : 'contanti') + '</b> · <b class="num">' + eur(s.pagImporto) + '</b>' : 'Nessun pagamento registrato') + '</div></div>';
       if (!s.annullata && s.bollini) h += '<div class="pay bolpay"><div class="ro-pay">Bollini · <b class="num">' + eur(s.bollini) + '</b></div></div>';
@@ -931,10 +1192,12 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   function oggiHTML() {
     var p = current(), h = busyHTML();
     if (!p) return h + emptyHTML();
+    HPD = p.date;
     h += summaryHTML(p);
     h += '<div class="dateline"><label for="pdate">Planning del</label><input type="date" id="pdate" value="' + esc(p.date) + '"></div>';
-    h += orariHTML(p) + alertsHTML(p);
-    h += '<ul class="list">' + p.schede.map(function (s, i) { return cardHTML(s, i, false); }).join('') + '</ul>';
+    h += orariHTML(p) + alertsHTML(p) + seenHTML(p);
+    if (!p.schede.length) h += '<section class="empty"><h2>Planning vuoto</h2><p>Tocca \u00abScheda\u00bb per aggiungere il primo intervento. In stampa uscirà come il planning originale.</p><button type="button" class="btn primary" data-act="add">' + ICON.plus + 'Nuova scheda</button></section>';
+    else h += '<ul class="list">' + p.schede.map(function (s, i) { return cardHTML(s, i, false); }).join('') + '</ul>';
     h += '<details class="diag"><summary>Diagnostica</summary><div class="alin"><pre id="diag">' + esc(DIAG.join('\n')) + '</pre><button type="button" class="btn" data-act="probe">Prova scrittura online</button></div></details>';
     h += '<p class="foot">' + (S.mode === 'db' ? 'Dati salvati sul tuo account.' : 'Dati salvati solo su questo dispositivo.') + '</p>';
     return h;
@@ -970,6 +1233,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   function detailHTML() {
     var p = S.plannings[S.detailId];
     if (!p) return '<p class="foot">Planning non trovato.</p>';
+    HPD = p.date;
     return '<section class="ro-banner"><div><b>' + esc(fmtLong(p.date)) + '</b><br><span class="foot" style="text-align:left">' + (p.status === 'current' ? 'Planning attuale' : 'Archiviato · sola lettura') + '</span></div>' +
       '<div class="foot" style="text-align:left">' + rowTxt(p) + '</div><div class="actions">' +
       (p.status === 'archived' ? '<button type="button" class="btn primary" data-act="restore" data-pid="' + p.id + '">Riprendi</button>' : '<button type="button" class="btn" data-act="tab" data-v="oggi">Vai a Oggi</button>') +
@@ -982,12 +1246,16 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     return '<div class="menu" id="menu">' + TABS() +
       (!S.busy ? '<label class="btn primary" for="file" data-act="upload" role="button">' + ICON.up + 'Nuovo planning</label>' : '<button type="button" class="btn primary" disabled>' + ICON.up + 'Nuovo planning</button>') +
       (p ? '<button type="button" class="btn" data-act="pdf" data-pid="' + p.id + '">' + ICON.down + 'Stampa</button>' : '') +
+      '<button type="button" class="btn' + (S.cf === 'blank' ? ' primary' : '') + '" data-act="newblank">' + ICON.plus + (S.cf === 'blank' ? 'Tocca ancora per confermare' : 'Planning vuoto (da zero)') + '</button>' +
+      (S.cf === 'blank' ? '<p class="hint">' + (p && p.schede.length ? 'Il planning attuale va in Archivio e parti con una pagina vuota.' : 'Parti con una pagina vuota.') + '</p>' : '') +
+      (Object.keys(S.plannings).length ? '<button type="button" class="btn danger' + (S.cf === 'wipe' ? ' on' : '') + '" data-act="wipe">' + (S.cf === 'wipe' ? 'Tocca ancora: cancella TUTTO' : 'Cancella tutti i planning') + '</button>' : '') +
+      (S.cf === 'wipe' ? '<p class="hint">Cancella planning attuale e archivio (' + Object.keys(S.plannings).length + '). I moduli e le foto dei clienti restano.</p>' : '') +
       '<button type="button" class="btn" data-act="prev">Preventivi</button>' +
       (p ? alarmPanel(p) : '') + '</div>';
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v33</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v34</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
@@ -996,6 +1264,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   function autosize(el) { if (!el) return; el.style.height = 'auto'; el.style.height = Math.max(56, el.scrollHeight + 2) + 'px'; }
   function autosizeAll() { document.querySelectorAll('textarea[data-f="note"]').forEach(autosize); }
   function render() {
+    HC = {};
     $('#hdr').innerHTML = hdrHTML();
     if (!S.ready) { $('#main').innerHTML = '<p class="foot">Carico i dati…</p>'; return; }
     var h = S.view === 'oggi' ? oggiHTML() : S.view === 'archivio' ? archivioHTML() : detailHTML();
@@ -1018,7 +1287,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     var t = document.getElementById('l-tel-' + sid);
     if (t && s.telefono) { t.querySelector('.txt').innerHTML = telHTML(s.telefono); }
   }
-  function touch(p) { p.updatedAt = Date.now(); saveP(p.id); }
+  function touch(p) { HC = {}; p.updatedAt = Date.now(); saveP(p.id); }
   function focusLater(id) { setTimeout(function () { var e = document.getElementById(id); if (e) { e.focus(); e.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 40); }
   function openPlanning(pid) { var p = S.plannings[pid]; if (!p) return; if (p.status === 'current') S.view = 'oggi'; else { S.view = 'detail'; S.detailId = pid; } S.open = null; render(); window.scrollTo(0, 0); }
 
@@ -1411,7 +1680,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     try {
       pvFinish();
       var blob = await pvRender(full); if (!blob) { note('Non sono riuscito a creare l’immagine.', true); return; }
-      var dl = await cap('downloads') || fileSaver, name = pvFileName();
+      var dl = await cap('downloads'), name = pvFileName();
       if (dl && dl.save) { try { await dl.save({ filename: name, data: await blob.arrayBuffer() }); note('Immagine salvata.'); return; } catch (x) { dlog('salvataggio preventivo: ' + ((x && x.message) || x)); } }
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
       note('Immagine pronta.');
@@ -1627,6 +1896,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   document.addEventListener('click', async function (e) {
     var b = e.target.closest('[data-act]');
     if (S.menu && e.target.id !== 'file' && !e.target.closest('#menu') && !(b && b.dataset.act === 'menu')) { S.menu = false; render(); }
+    if (S.cf && !(b && (b.dataset.act === 'newblank' || b.dataset.act === 'wipe'))) { S.cf = null; if (S.menu) render(); }
     if (!b) return;
     if (b.dataset.act === 'menu') { S.menu = !S.menu; render(); return; }
     if (S.menu && b.dataset.act === 'upload') { setTimeout(function () { if (S.menu) { S.menu = false; render(); } }, 600); }
@@ -1634,6 +1904,18 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     dlog('tocco: ' + b.dataset.act);
     var a = b.dataset.act, sid = b.dataset.sid, p = current(), s = sid ? (S.view === 'detail' ? (S.plannings[S.detailId].schede.filter(function (x) { return x.id === sid; })[0]) : findS(sid)) : null;
     if (a === 'prev') { S.menu = false; render(); pvOpen(); }
+    else if ((a === 'modulo' || a === 'storico') && s) { openMod(s, S.view === 'detail' ? S.detailId : (p && p.id)); }
+    else if (a === 'newblank') {
+      if (S.cf !== 'blank') { S.cf = 'blank'; render(); return; }
+      var cu = current(), msg0 = 'Pagina vuota pronta: tocca + Scheda.';
+      if (cu) { if (!cu.schede.length) dropPlanning(cu.id); else { cu.status = 'archived'; cu.archivedAt = Date.now(); cu.updatedAt = Date.now(); saveP(cu.id); msg0 = 'Planning del ' + fmtShort(cu.date) + ' in Archivio. ' + msg0; } }
+      startBlank(); note(msg0);
+    }
+    else if (a === 'wipe') {
+      if (S.cf !== 'wipe') { S.cf = 'wipe'; render(); return; }
+      var ids = Object.keys(S.plannings); ids.forEach(dropPlanning); lsSave(); bkWrite();
+      startBlank(); note('Cancellati ' + ids.length + ' planning. Pagina vuota pronta: tocca + Scheda.');
+    }
     else if (a === 'tab') { S.menu = false; S.view = b.dataset.v; S.open = null; S.confirmDel = null; render(); window.scrollTo(0, 0); }
     else if (a === 'toggle') { S.open = S.open === sid ? null : sid; S.confirmDel = null; render(); }
     else if (a === 'upload') { if (b.tagName !== 'LABEL') { try { $('#file').click(); } catch (x) { dlog('apertura file fallita'); } } }
@@ -1675,7 +1957,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     }
     else if (a === 'add') {
       if (!p) { p = { id: rid(), date: todayStr(), status: 'current', createdAt: Date.now(), fonte: '', schede: [], avvisi: [] }; S.plannings[p.id] = p; }
-      var n = blank(); n.manuale = true; if (p.schede[0]) { n.azienda = p.schede[0].azienda; n.tecnico = p.schede[0].tecnico; } p.schede.push(n); S.open = n.id; S.view = 'oggi'; touch(p); render(); focusLater('f-' + n.id + '-nome');
+      var n = blank(); n.manuale = true; if (p.schede[0]) { n.azienda = p.schede[0].azienda; n.tecnico = p.schede[0].tecnico; } else if (p.azienda || p.tecnico) { n.azienda = p.azienda || ''; n.tecnico = p.tecnico || ''; } p.schede.push(n); S.open = n.id; S.view = 'oggi'; touch(p); render(); focusLater('f-' + n.id + '-nome');
     }
     else if (a === 'keepnew' && p) { p.avvisi = p.avvisi.filter(function (x) { return x.sid !== sid; }); var k = findS(sid); if (k) k.avviso = false; touch(p); render(); }
     else if (a === 'revert' && p) {
@@ -1722,7 +2004,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     s[f] = (f === 'importo' || f === 'pagImporto' || f === 'bollini') ? num(t.value) : t.value;
     touch(p);
     if (f === 'pagImporto' || f === 'bollini') updTotals();
-    if (['nome', 'telefono', 'via', 'civico', 'comune'].indexOf(f) >= 0) { rubricaPut(s); patchCard(s.id); }
+    if (['nome', 'telefono', 'via', 'civico', 'comune'].indexOf(f) >= 0) { rubricaPut(s); patchCard(s.id); var mq = modFor(s.id); if (mq) { mq[f] = s[f]; modSave(mq); } }
     else if (['orario', 'lavorazione', 'caldaia', 'dettagli'].indexOf(f) >= 0) patchCard(s.id);
   });
   $('#file').addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; dlog('file scelto: ' + (f ? f.name : 'nessuno')); if (f) handleFile(f); });
@@ -1730,7 +2012,8 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   /* ---------- PDF: stessa impostazione del planning originale ---------- */
   async function exportPdf(p) {
     if (!p) return;
-    var dl = await cap('downloads') || fileSaver, J = window.jspdf && window.jspdf.jsPDF;
+    if (!p.schede.length) { note('Non ci sono schede da stampare.', true); return; }
+    var dl = await cap('downloads'), J = window.jspdf && window.jspdf.jsPDF;
     if (!dl || !J) { note('Il download del PDF non è disponibile in questa vista.', true); return; }
     try {
       var doc = new J({ unit: 'pt', format: 'a4' });
@@ -1839,6 +2122,8 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   render();
   (async function () {
     await initStore();
+    Object.keys(S.plannings).forEach(function (k) { var q = S.plannings[k]; if (!q || q.status === 'deleted' || !Array.isArray(q.schede)) delete S.plannings[k]; });
+    await modInit();
     S.ready = true; render();
     checkAlarms(); setInterval(checkAlarms, 15000);
     setInterval(function () { if (S.mode === 'db' && Object.keys(pend).length && !Object.keys(inflight).length) flushAll(); }, 20000);
