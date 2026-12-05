@@ -1440,7 +1440,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v41</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v42</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
@@ -2390,10 +2390,9 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
       });
       var t = totals(p), last = (p.schede.length - 1) % PER, ty2 = Y0 + (last + 1) * PITCH + 4;
       if (ty2 > 770) { doc.addPage(); ty2 = Y0 + 10; }
-      txt('Totale contanti: ' + money(t.cash), X, ty2 + 8, 11, true);
-      txt('Totale POS/Bancomat: ' + money(t.pos), X, ty2 + 22, 11, true);
-      txt('Totale bollini: ' + money(t.bol), X, ty2 + 36, 11, true);
-      txt('Totale (contanti + bollini): ' + money(t.cash + t.bol), X, ty2 + 50, 11, true);
+      txt('Totale POS/Bancomat: ' + money(t.pos), X, ty2 + 8, 11, false);
+      txt('Totale bollini: ' + money(t.bol), X, ty2 + 22, 11, false);
+      txt('Totale contanti: ' + money(t.cash), X, ty2 + 38, 13, true);
       if (over.length) {
         doc.addPage(); var oy = 50; doc.setTextColor(0);
         txt('NOTE COMPLETE', 30, oy, 14, true); oy += 26;
