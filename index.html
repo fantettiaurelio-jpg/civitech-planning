@@ -4,7 +4,6 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 /* Layout: schermata unica scura per il lavoro in furgone. Barra alta fissa con schede Oggi / Archivio, riepilogo incassi in cima, elenco schede a colonna singola. */
 :root {
@@ -368,6 +367,12 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
 #lb .btn.danger { background: #fff; }
 #lb .btn.danger.on { background: var(--danger); color: #fff; }
 .menu .hint { margin: 0; color: var(--muted); font-size: 12px; }
+#pq { position: fixed; inset: 0; z-index: 45; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
+#pq[hidden] { display: none; }
+#pq .box { background: #fff; border-radius: 14px; padding: 18px; max-width: 420px; width: 100%; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+#pq h2 { margin: 0; font: 700 24px/1.1 var(--f-display); letter-spacing: .04em; text-transform: uppercase; }
+#pq p { margin: 0; color: var(--muted); font-size: 14px; }
+#pq .btn { min-height: 52px; font-size: 16px; }
 /* v35: ricevuta */
 .modbar .ricbtn { grid-column: 1 / -1; }
 #ric { padding-left: 0; padding-right: 0; }
@@ -393,6 +398,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
 <div id="toast" hidden></div>
 <div id="mod" class="prev" hidden></div>
 <div id="ric" class="prev" hidden></div>
+<div id="pq" hidden></div>
 <div id="lb" hidden><img id="lb-img" alt="Foto"><div class="lb-act"><button type="button" class="btn" data-lb="close">Chiudi</button><button type="button" class="btn danger" data-lb="del" hidden>Elimina foto</button></div></div>
 <input type="file" id="file" accept="application/pdf,image/*" tabindex="-1" aria-hidden="true" style="position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none">
 
@@ -1421,7 +1427,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v35</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v38</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
@@ -2141,7 +2147,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
       t.status = 'current'; delete t.archivedAt; touch(t); S.view = 'oggi'; S.open = null; render(); window.scrollTo(0, 0);
       note(cur ? 'Planning ripreso. Quello di prima è in archivio.' : 'Planning ripreso.');
     }
-    else if (a === 'pdf') { exportPdf(S.plannings[b.dataset.pid]); }
+    else if (a === 'pdf') { openPq(b.dataset.pid); }
     else if (a === 'mic' && dict && s) {
       if (dictOn && dictTarget === sid) { try { await dict.stop(); } catch (x) {} return; }
       dictTarget = sid;
@@ -2178,12 +2184,124 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   });
   $('#file').addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; e.target.value = ''; dlog('file scelto: ' + (f ? f.name : 'nessuno')); if (f) handleFile(f); });
 
+
+  /* ---------- generatore PDF integrato (funziona anche senza internet): caratteri Times standard, A4 ---------- */
+  var TWID = { r: [250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444, 921, 722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500, 333, 444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500, 500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541, 0, 500, 0, 333, 500, 444, 1000, 500, 500, 333, 1000, 556, 333, 889, 0, 611, 0, 0, 333, 333, 444, 444, 350, 500, 1000, 333, 980, 389, 333, 722, 0, 444, 500, 250, 333, 500, 500, 500, 500, 200, 500, 333, 760, 276, 500, 564, 333, 760, 333, 400, 564, 300, 300, 333, 500, 453, 250, 333, 300, 310, 500, 750, 750, 750, 444, 722, 722, 722, 722, 722, 722, 889, 667, 611, 611, 611, 611, 333, 333, 333, 333, 722, 722, 722, 722, 722, 722, 722, 564, 722, 722, 722, 722, 722, 722, 556, 500, 444, 444, 444, 444, 444, 444, 667, 444, 444, 444, 444, 444, 278, 278, 278, 278, 500, 500, 500, 500, 500, 500, 500, 564, 500, 500, 500, 500, 500, 500, 500, 500], b: [250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500, 930, 722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778, 611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500, 333, 500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500, 556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520, 0, 500, 0, 333, 500, 500, 1000, 500, 500, 333, 1000, 556, 333, 1000, 0, 667, 0, 0, 333, 333, 500, 500, 350, 500, 1000, 333, 1000, 389, 333, 722, 0, 444, 500, 250, 333, 500, 500, 500, 500, 220, 500, 333, 747, 300, 500, 570, 333, 747, 333, 400, 570, 300, 300, 333, 556, 540, 250, 333, 300, 330, 500, 750, 750, 750, 500, 722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 389, 389, 389, 389, 722, 722, 778, 778, 778, 778, 778, 570, 778, 722, 722, 722, 722, 722, 611, 556, 500, 500, 500, 500, 500, 500, 722, 444, 444, 444, 444, 444, 278, 278, 278, 278, 500, 556, 500, 500, 500, 500, 500, 570, 500, 556, 556, 556, 556, 500, 556, 500] };
+  var CP1252 = { 8364: 128, 8218: 130, 402: 131, 8222: 132, 8230: 133, 8224: 134, 8225: 135, 710: 136, 8240: 137, 352: 138, 8249: 139, 338: 140, 381: 142, 8216: 145, 8217: 146, 8220: 147, 8221: 148, 8226: 149, 8211: 150, 8212: 151, 732: 152, 8482: 153, 353: 154, 8250: 155, 339: 156, 382: 158, 376: 159 };
+  function MiniPDF() { this.pages = [[]]; this.bold = false; this.size = 12; this.fc = '0 g'; this.sc = '0 G'; this.lw = 0.57; }
+  MiniPDF.prototype = {
+    PH: 841.89, PW: 595.28,
+    setFont: function (f, w) { this.bold = w === 'bold'; return this; },
+    setFontSize: function (n) { this.size = n; return this; },
+    setLineWidth: function (n) { this.lw = n; return this; },
+    _col: function (a, up) { var v = a.length === 1 ? [a[0], a[0], a[0]] : a; var g = a.length === 1; var n = function (x) { return (Math.max(0, Math.min(255, x)) / 255).toFixed(3); }; return g ? n(v[0]) + (up ? ' G' : ' g') : n(v[0]) + ' ' + n(v[1]) + ' ' + n(v[2]) + (up ? ' RG' : ' rg'); },
+    setTextColor: function () { this.fc = this._col([].slice.call(arguments), false); return this; },
+    setDrawColor: function () { this.sc = this._col([].slice.call(arguments), true); return this; },
+    _codes: function (t) { var o = [], s = String(t == null ? '' : t), i, c; for (i = 0; i < s.length; i++) { c = s.charCodeAt(i); if (c > 255) c = CP1252[c] || 63; if (c < 32) c = 32; o.push(c); } return o; },
+    _w: function (codes) { var tb = this.bold ? TWID.b : TWID.r, w = 0, i; for (i = 0; i < codes.length; i++) w += tb[codes[i] - 32] || 0; return w * this.size / 1000; },
+    getTextWidth: function (t) { return this._w(this._codes(t)); },
+    splitTextToSize: function (t, maxW) {
+      var words = String(t == null ? '' : t).split(/\s+/).filter(Boolean), lines = [], cur = '', self = this;
+      words.forEach(function (wd) { var test = cur ? cur + ' ' + wd : wd; if (self.getTextWidth(test) > maxW && cur) { lines.push(cur); cur = wd; } else cur = test; });
+      if (cur) lines.push(cur); return lines;
+    },
+    text: function (t, x, y, opt) {
+      var codes = this._codes(t); if (!codes.length) return this; opt = opt || {};
+      var w = this._w(codes); if (opt.align === 'center') x -= w / 2; else if (opt.align === 'right') x -= w;
+      var s = '', i, c; for (i = 0; i < codes.length; i++) { c = codes[i]; s += (c === 40 || c === 41 || c === 92) ? '\\' + String.fromCharCode(c) : String.fromCharCode(c); }
+      var a = (opt.angle || 0) * Math.PI / 180, co = Math.cos(a).toFixed(5), si = Math.sin(a).toFixed(5);
+      this.pages[this.pages.length - 1].push('BT ' + this.fc + ' /' + (this.bold ? 'F2' : 'F1') + ' ' + this.size + ' Tf ' + co + ' ' + si + ' -' + si + ' ' + co + ' ' + x.toFixed(2) + ' ' + (this.PH - y).toFixed(2) + ' Tm (' + s + ') Tj ET');
+      return this;
+    },
+    rect: function (x, y, w, h) { this.pages[this.pages.length - 1].push(this.sc + ' ' + this.lw + ' w ' + x.toFixed(2) + ' ' + (this.PH - y - h).toFixed(2) + ' ' + w.toFixed(2) + ' ' + h.toFixed(2) + ' re S'); return this; },
+    line: function (x1, y1, x2, y2) { this.pages[this.pages.length - 1].push(this.sc + ' ' + this.lw + ' w ' + x1.toFixed(2) + ' ' + (this.PH - y1).toFixed(2) + ' m ' + x2.toFixed(2) + ' ' + (this.PH - y2).toFixed(2) + ' l S'); return this; },
+    addPage: function () { this.pages.push([]); return this; },
+    output: function () {
+      var objs = [], n = this.pages.length, kids = [], i;
+      objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+      for (i = 0; i < n; i++) kids.push((5 + 2 * i) + ' 0 R');
+      objs[2] = '<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + n + ' >>';
+      objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>';
+      objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>';
+      for (i = 0; i < n; i++) {
+        var cs = this.pages[i].join('\n');
+        objs[6 + 2 * i] = '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream';
+        objs[5 + 2 * i] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + this.PW + ' ' + this.PH + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (6 + 2 * i) + ' 0 R >>';
+      }
+      var out = '%PDF-1.4\n', offs = [], k;
+      for (k = 1; k < objs.length; k++) { offs[k] = out.length; out += k + ' 0 obj\n' + objs[k] + '\nendobj\n'; }
+      var xr = out.length; out += 'xref\n0 ' + objs.length + '\n0000000000 65535 f \n';
+      for (k = 1; k < objs.length; k++) out += ('0000000000' + offs[k]).slice(-10) + ' 00000 n \n';
+      out += 'trailer\n<< /Size ' + objs.length + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF';
+      var u = new Uint8Array(out.length); for (k = 0; k < out.length; k++) u[k] = out.charCodeAt(k) & 255;
+      return u.buffer;
+    }
+  };
+
+  /* ---------- scelta: stampante oppure PDF ---------- */
+  var PQ = null;
+  function openPq(pid) {
+    var p = S.plannings[pid]; if (!p) return;
+    if (!p.schede.length) { note('Non ci sono schede da stampare.', true); return; }
+    PQ = pid; var el = $('#pq');
+    el.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-label="Stampa"><h2>Stampa planning</h2><p>Come vuoi procedere?</p>' +
+      '<button type="button" class="btn primary" data-pq="print">' + ICON.down + 'Stampa su stampante</button>' +
+      '<button type="button" class="btn" data-pq="save">' + ICON.down + 'Salva in PDF</button>' +
+      '<button type="button" class="btn" data-pq="cancel">Annulla</button></div>';
+    el.hidden = false;
+  }
+  function closePq() { PQ = null; var el = $('#pq'); if (el) { el.hidden = true; el.innerHTML = ''; } }
+  document.addEventListener('click', function (e) {
+    var el = $('#pq'); if (!el || el.hidden) return;
+    var b = e.target.closest && e.target.closest('[data-pq]');
+    if (!b) { if (e.target === el) closePq(); return; }
+    var pid = PQ, k = b.dataset.pq; closePq();
+    if (k === 'cancel' || !pid) return;
+    exportPdf(S.plannings[pid], k);
+  });
+  function printBlob(url) {
+    return new Promise(function (res) {
+      var f = document.createElement('iframe'), done = false;
+      f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0';
+      f.onload = function () { if (done) return; done = true; try { f.contentWindow.focus(); f.contentWindow.print(); res(true); } catch (x) { res(false); } };
+      f.src = url; document.body.appendChild(f);
+      setTimeout(function () { if (!done) { done = true; res(false); } }, 4000);
+      setTimeout(function () { try { f.remove(); } catch (x) {} }, 120000);
+    });
+  }
+  /* mode 'save': scarica il PDF; mode 'print': telefono = elenco di condivisione (Stampa), computer = finestra di stampa */
+  async function pdfDeliver(buf, name, mode) {
+    var blob = new Blob([buf], { type: 'application/pdf' }), file = null, url = URL.createObjectURL(blob);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 180000);
+    try { file = new File([blob], name, { type: 'application/pdf' }); } catch (x) {}
+    var canShare = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+    var share = async function () {
+      try { await navigator.share({ files: [file], title: name }); note(mode === 'print' ? 'Nell\\u2019elenco scegli Stampa e la stampante.' : 'PDF pronto: scegli Salva su File o dove vuoi.'); return true; }
+      catch (x) { return x && x.name === 'AbortError' ? 'abort' : false; }
+    };
+    if (mode === 'print') {
+      if (canShare) { var r = await share(); if (r) return; }
+      else if (await printBlob(url)) { note('Si apre la finestra di stampa: scegli la stampante.'); return; }
+      var w = null; try { w = window.open(url, '_blank'); } catch (y) {}
+      if (w) note('PDF aperto: da lì scegli Stampa.'); else note('Non riesco ad aprire la stampa. Usa \\u00abSalva in PDF\\u00bb e stampa il file.', true);
+      return;
+    }
+    try {
+      var a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+      note('PDF salvato (' + name + '). Lo trovi nei Download.');
+    } catch (x) {
+      if (canShare) { var r2 = await share(); if (r2) return; }
+      var w2 = null; try { w2 = window.open(url, '_blank'); } catch (y) {}
+      if (!w2) note('Non riesco a salvare il PDF su questo telefono.', true); else note('PDF aperto in una nuova scheda: da lì salva o stampa.');
+    }
+  }
+
   /* ---------- PDF: stessa impostazione del planning originale ---------- */
-  async function exportPdf(p) {
+  async function exportPdf(p, mode) {
     if (!p) return;
     if (!p.schede.length) { note('Non ci sono schede da stampare.', true); return; }
-    var dl = await cap('downloads'), J = window.jspdf && window.jspdf.jsPDF;
-    if (!dl || !J) { note('Il download del PDF non è disponibile in questa vista.', true); return; }
+    var dl = await cap('downloads'), J = MiniPDF;
+    if (!J) { note('Il programma che crea il PDF non si è caricato. Controlla la connessione, chiudi e riapri l\u2019app, poi riprova.', true); return; }
     try {
       var doc = new J({ unit: 'pt', format: 'a4' });
       var X = 19.7, BW = 558, BH = 170, PITCH = 183.5, Y0 = 19.7, PER = 4;
@@ -2225,7 +2343,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
         txt(s.orario || '', mid(3), y + 19, 10.5, false, { align: 'center' });
         var pay = s.annullata ? '' : s.pag === 'pos' ? 'POS ' + money(s.pagImporto) : s.pag === 'contanti' ? 'CONTANTI ' + money(s.pagImporto) : s.pag === 'bollino' ? 'BOLLINI ' + money(s.pagImporto) : '';
         if (!s.annullata && s.bollini) pay = (pay ? pay + ' + ' : '') + 'BOLLINI ' + money(s.bollini);
-        if (pay) txt(pay, mid(4), y + 19, 9, true, { align: 'center' });
+        if (pay) { var pfs = 9; doc.setFont('times', 'bold'); for (; pfs > 5.5; pfs -= 0.5) { doc.setFontSize(pfs); if (doc.getTextWidth(clean(pay)) <= 104) break; } txt(pay, mid(4), y + 19, pfs, true, { align: 'center' }); }
         var lx = X + 8, rx = X + 292;
         txt(s.nome, lx, y + 40, 10.5, false);
         txt((s.via + ' ' + (s.civico || '')).trim(), lx, y + 72, 10.5, false);
@@ -2276,8 +2394,9 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
           oy += 12;
         });
       }
-      await dl.save({ filename: 'Planning-' + dateIt + '.pdf', data: doc.output('arraybuffer') });
-      note('PDF pronto. Dal menu che si apre scegli Stampa e la stampante, oppure apri il file e stampalo da lì.');
+      var pdfName = 'Planning-' + dateIt + '.pdf', pdfBuf = doc.output('arraybuffer');
+      if (dl) { await dl.save({ filename: pdfName, data: pdfBuf }); note('PDF pronto. Dal menu che si apre scegli Stampa e la stampante, oppure apri il file e stampalo da lì.'); }
+      else await pdfDeliver(pdfBuf, pdfName, mode === 'print' ? 'print' : 'save');
     } catch (e) {
       if (!(e && e.code === 'declined')) note('Non sono riuscito a creare il PDF.', true);
     }
