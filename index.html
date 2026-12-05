@@ -368,6 +368,16 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
 #lb .btn.danger { background: #fff; }
 #lb .btn.danger.on { background: var(--danger); color: #fff; }
 .menu .hint { margin: 0; color: var(--muted); font-size: 12px; }
+/* v35: ricevuta */
+.modbar .ricbtn { grid-column: 1 / -1; }
+#ric { padding-left: 0; padding-right: 0; }
+#ric-prev { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.pad { width: 100%; height: auto; display: block; touch-action: none; border: 1px dashed #8a949e; border-radius: 8px; background: #fff; }
+.ric-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ric-acts .btn { padding: 0 8px; font-size: 14px; }
+.ric-acts .wide { grid-column: 1 / -1; }
+#ric details { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px 12px; }
+#ric .sigsaved { max-height: 70px; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; align-self: flex-start; }
 </style>
 
 <button id="splash" type="button" aria-label="Entra in Civitech Planning">
@@ -382,6 +392,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
 <div id="ring" hidden></div>
 <div id="toast" hidden></div>
 <div id="mod" class="prev" hidden></div>
+<div id="ric" class="prev" hidden></div>
 <div id="lb" hidden><img id="lb-img" alt="Foto"><div class="lb-act"><button type="button" class="btn" data-lb="close">Chiudi</button><button type="button" class="btn danger" data-lb="del" hidden>Elimina foto</button></div></div>
 <input type="file" id="file" accept="application/pdf,image/*" tabindex="-1" aria-hidden="true" style="position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none">
 
@@ -416,6 +427,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>',
     down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></svg>',
     cam: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
+    doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7"/></svg>',
     chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'
   };
 
@@ -952,7 +964,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     var h = histOf(s, HPD), out = '';
     if (h.length && !s.seenOff) out += '<div class="seenline"><div><b>Già gestito.</b> ' + seenSummary(h) + '</div><div class="row2"><button type="button" class="btn" data-act="storico" data-sid="' + s.id + '">Vedi cosa avevo fatto</button><button type="button" class="btn" data-act="hideseen" data-sid="' + s.id + '">Nascondi</button></div></div>';
     var m = modFor(s.id), nf = m ? (m.foto || []).length : 0;
-    out += '<div class="modbar"><div class="btn primary pv-pick" title="Scatta foto">' + ICON.cam + '<input type="file" accept="image/*" capture="environment" data-cam="' + s.id + '" aria-label="Scatta foto per questo cliente"></div><button type="button" class="btn" data-act="modulo" data-sid="' + s.id + '">' + (m ? 'Apri modulo cliente' + (nf ? ' (' + nf + (nf === 1 ? ' foto)' : ' foto)') : '') : 'Compila modulo cliente') + '</button></div>';
+    out += '<div class="modbar"><div class="btn primary pv-pick" title="Scatta foto">' + ICON.cam + '<input type="file" accept="image/*" capture="environment" data-cam="' + s.id + '" aria-label="Scatta foto per questo cliente"></div><button type="button" class="btn" data-act="modulo" data-sid="' + s.id + '">' + (m ? 'Apri modulo cliente' + (nf ? ' (' + nf + (nf === 1 ? ' foto)' : ' foto)') : '') : 'Compila modulo cliente') + '</button><button type="button" class="btn ricbtn" data-act="ricevuta" data-sid="' + s.id + '">' + ICON.doc + 'Ricevuta per il cliente</button></div>';
     return out;
   }
   function seenHTML(p) {
@@ -1095,6 +1107,146 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     }
     if (t.id !== 'md-cam' && t.id !== 'md-gal') return;
     var files = Array.prototype.slice.call(t.files || []); t.value = ''; addPhotos(files);
+  });
+
+
+  /* ---------- v35: ricevuta per il cliente (non archiviata; resta solo il modello con i dati azienda) ---------- */
+  var AZ = { nome: '', indirizzo: '', piva: '', cf: '', tel: '', email: '', dicitura: '', nomeTec: '', firma: null }, AZK = LS + '-azienda', AZimg = null, R = null;
+  function azLoad() { try { var d = JSON.parse(localStorage.getItem(AZK) || 'null'); if (d) Object.keys(AZ).forEach(function (k) { if (d[k] != null) AZ[k] = d[k]; }); } catch (e) {} if (AZ.firma) { AZimg = new Image(); AZimg.onload = function () { if (R) ricDraw(); }; AZimg.src = AZ.firma; } }
+  function azSave() { try { localStorage.setItem(AZK, JSON.stringify(AZ)); } catch (e) {} }
+  azLoad();
+  var AZF = [['nome', 'Ragione sociale / nome'], ['indirizzo', 'Indirizzo'], ['piva', 'Partita IVA'], ['cf', 'Codice fiscale'], ['tel', 'Telefono'], ['email', 'Email'], ['nomeTec', 'Nome di chi firma (tecnico)'], ['dicitura', 'Dicitura in fondo (facoltativa)']];
+  var RF = [['nome', 'Cliente', 'text'], ['via', 'Indirizzo', 'text'], ['tel', 'Telefono del cliente', 'tel'], ['data', 'Data', 'date'], ['lavoro', 'Intervento effettuato', 'area'], ['importo', 'Importo pagato €', 'dec']];
+  function ricPhone(t) {
+    var m = String(t || '').match(/\+?\d[\d\s.\/-]{5,}\d/); if (!m) return '';
+    var d = m[0].replace(/[^\d]/g, ''), plus = m[0].charAt(0) === '+';
+    if (plus) return d; if (d.indexOf('00') === 0) return d.slice(2);
+    if (d.length >= 9 && d.length <= 11 && (d.charAt(0) === '3' || d.charAt(0) === '0')) return '39' + d; return d;
+  }
+  function ricText() {
+    var imp = num(R.importo), L = [];
+    L.push('RICEVUTA'); if (AZ.nome) L.push(AZ.nome);
+    if (AZ.indirizzo) L.push(AZ.indirizzo);
+    var ids = [AZ.piva ? 'P.IVA ' + AZ.piva : '', AZ.cf ? 'C.F. ' + AZ.cf : ''].filter(Boolean).join(' · '); if (ids) L.push(ids);
+    L.push('Data: ' + fmtShort(R.data)); L.push('Cliente: ' + (R.nome || ''));
+    L.push('Intervento: ' + (R.lavoro || '')); L.push('Importo pagato: ' + eur(imp));
+    if (R.pag) L.push('Pagamento: ' + (R.pag === 'pos' ? 'POS/Bancomat' : 'contanti'));
+    if (AZ.dicitura) L.push(AZ.dicitura); if (AZ.nomeTec) L.push('Il tecnico: ' + AZ.nomeTec); else if (AZ.tel) L.push('Per info: ' + AZ.tel);
+    return L.join('\n');
+  }
+  function ricWrap(c, text, x, y, w, lh, max) {
+    var words = String(text || '').split(/\s+/), line = '', n = 0, i, t;
+    for (i = 0; i < words.length; i++) {
+      t = line ? line + ' ' + words[i] : words[i];
+      if (c.measureText(t).width > w && line) { c.fillText(line, x, y); y += lh; n++; line = words[i]; if (n >= max) return y; } else line = t;
+    }
+    if (line && n < max) { c.fillText(line, x, y); y += lh; }
+    return y;
+  }
+  function ricFit(c, im, x, y, w, h) { if (!im) return; var iw = im.width || im.naturalWidth, ih = im.height || im.naturalHeight; if (!iw || !ih) return; var r = Math.min(w / iw, h / ih); c.drawImage(im, x + (w - iw * r) / 2, y + (h - ih * r) / 2, iw * r, ih * r); }
+  function ricPaint(cv, cliPad) {
+    var W = 900, H = 1273, c = cv.getContext('2d'), F = 'Arial, Helvetica, sans-serif', P = 50;
+    cv.width = W; cv.height = H; c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#444'; c.lineWidth = 2; c.strokeRect(24, 24, W - 48, H - 48);
+    c.fillStyle = '#111'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
+    c.font = 'bold 34px ' + F; var y = 90; y = ricWrap(c, AZ.nome || 'Nome azienda', W / 2, y, W - 2 * P, 40, 2);
+    c.font = '20px ' + F; c.fillStyle = '#333';
+    [AZ.indirizzo, [AZ.piva ? 'P.IVA ' + AZ.piva : '', AZ.cf ? 'C.F. ' + AZ.cf : ''].filter(Boolean).join('   ·   '), [AZ.tel ? 'Tel. ' + AZ.tel : '', AZ.email].filter(Boolean).join('   ·   ')].forEach(function (t) { if (t) { c.fillText(t, W / 2, y); y += 28; } });
+    y += 10; c.strokeStyle = '#999'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(P, y); c.lineTo(W - P, y); c.stroke();
+    c.fillStyle = '#111'; c.font = 'bold 44px ' + F; c.fillText('RICEVUTA', W / 2, y + 70);
+    c.textAlign = 'right'; c.font = '22px ' + F; c.fillText('Data: ' + (R.data ? fmtShort(R.data) : ''), W - P, y + 110);
+    c.textAlign = 'left'; y += 160;
+    c.fillStyle = '#f1f3f5'; c.fillRect(P, y, W - 2 * P, 130); c.strokeStyle = '#bbb'; c.strokeRect(P, y, W - 2 * P, 130);
+    c.fillStyle = '#555'; c.font = '18px ' + F; c.fillText('CLIENTE', P + 16, y + 28);
+    c.fillStyle = '#111'; c.font = 'bold 26px ' + F; c.fillText((R.nome || '').slice(0, 44), P + 16, y + 62);
+    c.font = '21px ' + F; c.fillStyle = '#222'; c.fillText((R.via || '').slice(0, 60), P + 16, y + 92); if (R.tel) c.fillText('Tel. ' + R.tel.slice(0, 40), P + 16, y + 118);
+    y += 175;
+    c.fillStyle = '#222'; c.fillRect(P, y, W - 2 * P, 40); c.fillStyle = '#fff'; c.font = 'bold 20px ' + F; c.fillText('INTERVENTO EFFETTUATO', P + 16, y + 27);
+    c.fillStyle = '#111'; c.font = '24px ' + F; ricWrap(c, R.lavoro || '', P + 16, y + 80, W - 2 * P - 32, 34, 7);
+    y += 290; c.strokeStyle = '#999'; c.beginPath(); c.moveTo(P, y); c.lineTo(W - P, y); c.stroke();
+    c.font = 'bold 28px ' + F; c.fillStyle = '#111'; c.fillText('IMPORTO PAGATO', P + 16, y + 56);
+    c.textAlign = 'right'; c.font = 'bold 40px ' + F; c.fillText(eur(num(R.importo)), W - P - 16, y + 58); c.textAlign = 'left';
+    c.font = '21px ' + F; c.fillStyle = '#333'; c.fillText(R.pag ? 'Pagamento: ' + (R.pag === 'pos' ? 'POS / Bancomat' : 'contanti') : '', P + 16, y + 96);
+    if (AZ.dicitura) { c.font = '17px ' + F; c.fillStyle = '#555'; ricWrap(c, AZ.dicitura, P + 16, y + 135, W - 2 * P - 32, 24, 3); }
+    var sy = H - 330, bw = (W - 2 * P - 40) / 2;
+    c.strokeStyle = '#999'; c.lineWidth = 1.5; c.fillStyle = '#555'; c.font = '18px ' + F;
+    [0, 1].forEach(function (k) {
+      var x = P + k * (bw + 40); c.strokeRect(x, sy + 30, bw, 180); c.fillText(k ? 'Firma del cliente' : 'Firma del tecnico' + (AZ.nomeTec ? ' · ' + AZ.nomeTec : ''), x, sy + 14);
+    });
+    ricFit(c, AZimg && AZimg.complete ? AZimg : null, P + 8, sy + 36, bw - 16, 168);
+    if (cliPad && cliPad.dataset.has) ricFit(c, cliPad, P + bw + 48, sy + 36, bw - 16, 168);
+    c.fillStyle = '#777'; c.font = '16px ' + F; c.textAlign = 'center'; c.fillText('Grazie per averci scelto', W / 2, H - 70); c.textAlign = 'left';
+  }
+  function ricDraw() { var v = $('#ric-prev'); if (v && R) ricPaint(v, $('#ric-pad')); }
+  function ricName() { return 'Ricevuta-' + (R.nome || 'cliente').replace(/[^\w\-]+/g, '_').slice(0, 30) + '-' + (R.data || todayStr()) + '.jpg'; }
+  function ricBlob() { var c = document.createElement('canvas'); ricPaint(c, $('#ric-pad')); return new Promise(function (res) { c.toBlob(res, 'image/jpeg', 0.92); }); }
+  function initPad(cv, cb) {
+    var c = cv.getContext('2d'), down = false, last = null;
+    c.lineWidth = 5; c.lineCap = 'round'; c.lineJoin = 'round'; c.strokeStyle = '#14191e'; c.fillStyle = '#14191e';
+    var pt = function (e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height }; };
+    cv.addEventListener('pointerdown', function (e) { e.preventDefault(); down = true; last = pt(e); try { cv.setPointerCapture(e.pointerId); } catch (x) {} c.beginPath(); c.arc(last.x, last.y, 2.5, 0, 6.3); c.fill(); cv.dataset.has = '1'; if (cb) cb(); });
+    cv.addEventListener('pointermove', function (e) { if (!down) return; e.preventDefault(); var p = pt(e); c.beginPath(); c.moveTo(last.x, last.y); c.lineTo(p.x, p.y); c.stroke(); last = p; if (cb) cb(); });
+    var up = function () { down = false; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  }
+  function clearPad(cv) { if (!cv) return; cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); delete cv.dataset.has; }
+  function ricHTML() {
+    var open = !AZ.nome;
+    var h = '<div class="pv-top"><h2>Ricevuta</h2><button type="button" class="btn" data-rc="close">Chiudi</button></div><div class="wrap pv-body">';
+    h += '<p class="pv-warn">La ricevuta non viene archiviata: dopo averla inviata puoi chiudere. Restano salvati solo i dati dell’azienda e la tua firma.</p>';
+    RF.forEach(function (f) {
+      var id = 'rf-' + f[0];
+      h += '<div class="fld"><label for="' + id + '">' + f[1] + '</label>' + (f[2] === 'area' ? '<textarea id="' + id + '" data-rf="' + f[0] + '" placeholder="Scrivi l’intervento effettuato">' + esc(R[f[0]]) + '</textarea>' : '<input id="' + id + '" type="' + (f[2] === 'dec' ? 'text' : f[2]) + '"' + (f[2] === 'dec' ? ' inputmode="decimal"' : '') + ' data-rf="' + f[0] + '" autocomplete="off" value="' + esc(R[f[0]]) + '">') + '</div>';
+    });
+    h += '<div class="seg" role="group" aria-label="Pagamento"><button type="button" data-rc="pag" data-v="" class="' + (!R.pag ? 'on' : '') + '">Non indicare</button><button type="button" data-rc="pag" data-v="contanti" class="cash' + (R.pag === 'contanti' ? ' on' : '') + '">Contanti</button><button type="button" data-rc="pag" data-v="pos" class="pos' + (R.pag === 'pos' ? ' on' : '') + '">POS</button></div>';
+    h += '<h3 class="pv-h">Firma del cliente</h3><canvas id="ric-pad" class="pad" width="700" height="220"></canvas><button type="button" class="btn" data-rc="clrcli">Cancella firma</button>';
+    h += '<h3 class="pv-h">Anteprima</h3><canvas id="ric-prev" width="900" height="1273"></canvas>';
+    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-rc="share">' + ICON.up + 'Invia ricevuta (immagine)</button><button type="button" class="btn" data-rc="wa">WhatsApp (testo)</button><button type="button" class="btn" data-rc="sms">SMS (testo)</button><button type="button" class="btn wide" data-rc="save">' + ICON.down + 'Salva immagine</button></div>';
+    h += '<p class="pv-hint">«Invia ricevuta» apre l’elenco del telefono: scegli WhatsApp o Messaggi e il cliente. WhatsApp e SMS in testo si aprono già con il numero del cliente.</p>';
+    h += '<details id="ric-az"' + (open ? ' open' : '') + '><summary>Dati azienda e firma del tecnico</summary><div class="alin">';
+    AZF.forEach(function (f) { h += '<div class="fld"><label for="af-' + f[0] + '">' + f[1] + '</label><input id="af-' + f[0] + '" type="text" data-af="' + f[0] + '" autocomplete="off" value="' + esc(AZ[f[0]]) + '"></div>'; });
+    h += '<div class="fld"><label>La tua firma standard</label>' + (AZ.firma ? '<img class="sigsaved" src="' + AZ.firma + '" alt="Firma salvata">' : '<span class="foot" style="text-align:left">Non ancora salvata</span>') + '</div>';
+    h += '<canvas id="ric-tec" class="pad" width="700" height="220"></canvas><div class="ric-acts"><button type="button" class="btn" data-rc="clrtec">Cancella</button><button type="button" class="btn primary" data-rc="savetec">Salva come mia firma</button>' + (AZ.firma ? '<button type="button" class="btn danger wide" data-rc="deltec">Togli la firma salvata</button>' : '') + '</div>';
+    return h + '</div></details></div>';
+  }
+  function openRic(s) {
+    var m = s;
+    R = { sid: s.id, nome: s.nome || '', via: addr(s), tel: s.telefono || '', data: todayStr(), lavoro: s.lavorazione || '', importo: inVal(s.pagImporto != null ? s.pagImporto : s.importo), pag: s.pag === 'pos' ? 'pos' : s.pag === 'contanti' ? 'contanti' : '' };
+    var el = $('#ric'); el.hidden = false; document.body.style.overflow = 'hidden'; el.innerHTML = ricHTML(); el.scrollTop = 0;
+    initPad($('#ric-pad'), ricDraw); initPad($('#ric-tec')); ricDraw();
+  }
+  function closeRic() { R = null; var el = $('#ric'); if (el) { el.hidden = true; el.innerHTML = ''; } document.body.style.overflow = ''; }
+  function ricOpenUrl(u) { var w = null; try { w = window.open(u, '_blank'); } catch (x) {} if (!w) { try { window.location.href = u; } catch (x) {} } }
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!R || !t || !t.dataset) return;
+    if (t.dataset.rf) { R[t.dataset.rf] = t.value; ricDraw(); }
+    else if (t.dataset.af) { AZ[t.dataset.af] = t.value; azSave(); ricDraw(); }
+  });
+  document.addEventListener('click', async function (e) {
+    var b = e.target.closest && e.target.closest('#ric [data-rc]'); if (!b || !R) return;
+    var k = b.dataset.rc;
+    if (k === 'close') { closeRic(); return; }
+    if (k === 'pag') { R.pag = b.dataset.v; document.querySelectorAll('#ric [data-rc="pag"]').forEach(function (x) { x.classList.toggle('on', x === b); }); ricDraw(); return; }
+    if (k === 'clrcli') { clearPad($('#ric-pad')); ricDraw(); return; }
+    if (k === 'clrtec') { clearPad($('#ric-tec')); return; }
+    if (k === 'savetec') { var tp = $('#ric-tec'); if (!tp.dataset.has) { note('Disegna prima la firma nel riquadro.', true); return; } AZ.firma = tp.toDataURL('image/png'); azSave(); AZimg = new Image(); AZimg.onload = ricDraw; AZimg.src = AZ.firma; var sv = $('#ric'), y = sv.scrollTop, op = $('#ric-az').open; sv.innerHTML = ricHTML(); $('#ric-az').open = op; sv.scrollTop = y; initPad($('#ric-pad'), ricDraw); initPad($('#ric-tec')); note('Firma salvata: la useremo in tutte le ricevute.'); return; }
+    if (k === 'deltec') { AZ.firma = null; AZimg = null; azSave(); var sv2 = $('#ric'), y2 = sv2.scrollTop; sv2.innerHTML = ricHTML(); $('#ric-az').open = true; sv2.scrollTop = y2; initPad($('#ric-pad'), ricDraw); initPad($('#ric-tec')); ricDraw(); return; }
+    if (k === 'wa') { var n = ricPhone(R.tel); ricOpenUrl('https://wa.me/' + n + '?text=' + encodeURIComponent(ricText())); if (!n) note('Manca il numero del cliente: scegli tu il contatto in WhatsApp.'); return; }
+    if (k === 'sms') { var n2 = ricPhone(R.tel); ricOpenUrl('sms:' + (n2 ? '+' + n2 : '') + '?&body=' + encodeURIComponent(ricText())); return; }
+    if (k === 'share' || k === 'save') {
+      var blob = await ricBlob(), name = ricName();
+      if (!blob) { note('Non sono riuscito a creare l’immagine.', true); return; }
+      var file = null; try { file = new File([blob], name, { type: 'image/jpeg' }); } catch (x) {}
+      if (k === 'share' && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: 'Ricevuta', text: ricText() }); } catch (x) { if (x && x.name !== 'AbortError') note('Condivisione non riuscita. Usa «Salva immagine» e allegala.', true); }
+        return;
+      }
+      var dl = await cap('downloads');
+      try {
+        if (dl) await dl.save({ filename: name, data: await blob.arrayBuffer() });
+        else { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
+        note(k === 'share' ? 'Questo telefono non apre l’invio diretto: immagine salvata, allegala da WhatsApp o Messaggi.' : 'Immagine salvata.');
+      } catch (x) { if (!(x && x.code === 'declined')) note('Non sono riuscito a salvare l’immagine.', true); }
+    }
   });
 
   /* ---- planning vuoto / cancella tutto ---- */
@@ -1269,7 +1421,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v34</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v35</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
@@ -1918,6 +2070,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     dlog('tocco: ' + b.dataset.act);
     var a = b.dataset.act, sid = b.dataset.sid, p = current(), s = sid ? (S.view === 'detail' ? (S.plannings[S.detailId].schede.filter(function (x) { return x.id === sid; })[0]) : findS(sid)) : null;
     if (a === 'prev') { S.menu = false; render(); pvOpen(); }
+    else if (a === 'ricevuta' && s) { openRic(s); }
     else if ((a === 'modulo' || a === 'storico') && s) { openMod(s, S.view === 'detail' ? S.detailId : (p && p.id)); }
     else if (a === 'hideseen' && s) { var PP = S.view === 'detail' ? S.plannings[S.detailId] : p; s.seenOff = true; if (PP) touch(PP); render(); note('Avviso nascosto. Lo storico resta nel modulo del cliente.'); }
     else if (a === 'hideseenall' && p) { p.schede.forEach(function (x) { x.seenOff = true; }); touch(p); render(); note('Avvisi nascosti. Lo storico resta nel modulo di ogni cliente.'); }
