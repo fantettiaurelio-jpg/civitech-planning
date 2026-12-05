@@ -1140,15 +1140,28 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     if (AZ.dicitura) L.push(AZ.dicitura); if (AZ.nomeTec) L.push('Il tecnico: ' + AZ.nomeTec); else if (AZ.tel) L.push('Per info: ' + AZ.tel);
     return L.join('\n');
   }
+  function ricLines(c, text, w) {
+    var out = [];
+    String(text || '').split(/\r?\n/).forEach(function (par) {
+      var words = par.split(/\s+/).filter(Boolean), line = '', t;
+      if (!words.length) { out.push(''); return; }
+      words.forEach(function (wd) { t = line ? line + ' ' + wd : wd; if (c.measureText(t).width > w && line) { out.push(line); line = wd; } else line = t; });
+      if (line) out.push(line);
+    });
+    while (out.length && out[out.length - 1] === '') out.pop();
+    return out;
+  }
   function ricWrap(c, text, x, y, w, lh, max) {
-    var words = String(text || '').split(/\s+/), line = '', n = 0, i, t;
-    for (i = 0; i < words.length; i++) {
-      t = line ? line + ' ' + words[i] : words[i];
-      if (c.measureText(t).width > w && line) { c.fillText(line, x, y); y += lh; n++; line = words[i]; if (n >= max) return y; } else line = t;
+    var ls = ricLines(c, text, w), i, cut = ls.length > max;
+    for (i = 0; i < Math.min(ls.length, max); i++) {
+      var t = ls[i];
+      if (cut && i === max - 1) { while (t.length > 1 && c.measureText(t + ' …').width > w) t = t.slice(0, -1); t += ' …'; }
+      c.fillText(t, x, y); y += lh;
     }
-    if (line && n < max) { c.fillText(line, x, y); y += lh; }
     return y;
   }
+  /* cosa scrivere nella ricevuta: le note della scheda (lavoro fatto), altrimenti intervento e descrizione */
+  function ricDesc(s) { var n = String(s.note || '').trim(); if (n) return n; return [s.lavorazione, s.dettagli].filter(Boolean).join('\n'); }
   function ricFit(c, im, x, y, w, h) { if (!im) return; var iw = im.width || im.naturalWidth, ih = im.height || im.naturalHeight; if (!iw || !ih) return; var r = Math.min(w / iw, h / ih); c.drawImage(im, x + (w - iw * r) / 2, y + (h - ih * r) / 2, iw * r, ih * r); }
   function ricPaint(cv, cliPad) {
     var W = 900, H = 1273, c = cv.getContext('2d'), F = 'Arial, Helvetica, sans-serif', P = 50;
@@ -1168,7 +1181,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     c.font = '21px ' + F; c.fillStyle = '#222'; c.fillText((R.via || '').slice(0, 60), P + 16, y + 92); if (R.tel) c.fillText('Tel. ' + R.tel.slice(0, 40), P + 16, y + 118);
     y += 175;
     c.fillStyle = '#222'; c.fillRect(P, y, W - 2 * P, 40); c.fillStyle = '#fff'; c.font = 'bold 20px ' + F; c.fillText('INTERVENTO EFFETTUATO', P + 16, y + 27);
-    c.fillStyle = '#111'; c.font = '24px ' + F; ricWrap(c, R.lavoro || '', P + 16, y + 80, W - 2 * P - 32, 34, 7);
+    c.fillStyle = '#111'; c.font = '24px ' + F; ricWrap(c, R.lavoro || '', P + 16, y + 80, W - 2 * P - 32, 30, 7);
     y += 290; c.strokeStyle = '#999'; c.beginPath(); c.moveTo(P, y); c.lineTo(W - P, y); c.stroke();
     c.font = 'bold 28px ' + F; c.fillStyle = '#111'; c.fillText('IMPORTO PAGATO', P + 16, y + 56);
     c.textAlign = 'right'; c.font = 'bold 40px ' + F; c.fillText(eur(num(R.importo)), W - P - 16, y + 58); c.textAlign = 'left';
@@ -1216,7 +1229,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function openRic(s) {
     var m = s;
-    R = { sid: s.id, nome: s.nome || '', via: addr(s), tel: s.telefono || '', data: todayStr(), lavoro: s.lavorazione || '', importo: inVal(s.pagImporto != null ? s.pagImporto : s.importo), pag: s.pag === 'pos' ? 'pos' : s.pag === 'contanti' ? 'contanti' : '' };
+    R = { sid: s.id, nome: s.nome || '', via: addr(s), tel: s.telefono || '', data: todayStr(), lavoro: ricDesc(s), importo: inVal(s.pagImporto != null ? s.pagImporto : s.importo), pag: s.pag === 'pos' ? 'pos' : s.pag === 'contanti' ? 'contanti' : '' };
     var el = $('#ric'); el.hidden = false; document.body.style.overflow = 'hidden'; el.innerHTML = ricHTML(); el.scrollTop = 0;
     initPad($('#ric-pad'), ricDraw); initPad($('#ric-tec')); ricDraw();
   }
@@ -1427,7 +1440,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v40</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v41</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
