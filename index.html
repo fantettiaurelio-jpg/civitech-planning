@@ -1,6 +1,8 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Civitech Planning</title>
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#d9820f">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
@@ -1427,7 +1429,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v38</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v39</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
@@ -2402,6 +2404,20 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     }
   }
 
+  /* ---------- planning ricevuto da "Condividi" ---------- */
+  async function takeShared() {
+    if (!/[?&]shared=1/.test(location.search)) return;
+    try { history.replaceState(null, '', location.pathname); } catch (x) {}
+    try {
+      var c = await caches.open('civitech-share'), r = await c.match('shared-file');
+      if (!r) { note('Non ho trovato il planning condiviso. Riprova da WhatsApp.', true); return; }
+      var bl = await r.blob(), nm = decodeURIComponent(r.headers.get('X-Name') || 'planning.pdf');
+      await c.delete('shared-file');
+      dlog('planning ricevuto da Condividi: ' + nm);
+      handleFile(new File([bl], nm, { type: bl.type || 'application/pdf' }));
+    } catch (x) { note('Non sono riuscito a leggere il planning condiviso.', true); }
+  }
+
   /* ---------- avvio ---------- */
   var splash = $('#splash'), sTimer;
   var hideSplash = function () { clearTimeout(sTimer); splash.classList.add('out'); setTimeout(function () { splash.hidden = true; }, 500); };
@@ -2415,8 +2431,11 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     S.ready = true; render();
     checkAlarms(); setInterval(checkAlarms, 15000);
     setInterval(function () { if (S.mode === 'db' && Object.keys(pend).length && !Object.keys(inflight).length) flushAll(); }, 20000);
+    /* planning condiviso da WhatsApp / Email / File (solo versione installata dal sito) */
+    try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (x) {}
     sampleFn = await cap('sample');
     if (sampleFn) { try { var lim = await sampleFn.limits(); imgMax = (lim && lim.images && lim.images.maxCount) || 0; } catch (e) { imgMax = 0; } }
+    takeShared();
     dict = await cap('dictation');
     if (dict) {
       try {
