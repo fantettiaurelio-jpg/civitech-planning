@@ -1362,7 +1362,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     h += '<div class="pv-row"><div class="btn pv-pick">' + ICON.cam + 'Foto dei pezzi guasti<input type="file" id="ap-ph" accept="image/*" capture="environment" aria-label="Foto dei pezzi guasti"></div><button type="button" class="btn" data-ap="phclr"' + (AP.photos.length ? '' : ' disabled') + '>Togli foto (' + AP.photos.length + ')</button></div>';
     h += '<div class="athumbs">' + AP.photos.map(function (p) { return '<img src="' + p.url + '" alt="Foto pezzo">'; }).join('') + '</div>';
     h += '<div class="fld"><label for="ap-msg">Messaggio</label><textarea id="ap-msg" readonly>' + esc(orderText()) + '</textarea></div>';
-    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-ap="wa">WhatsApp al fornitore</button><button type="button" class="btn" data-ap="wa2">Scegli il contatto</button><button type="button" class="btn" data-ap="sms">SMS</button><button type="button" class="btn wide" data-ap="share">Invia con le foto (condividi)</button><button type="button" class="btn wide" data-ap="copy">Copia il messaggio</button></div>';
+    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-ap="wa2">WhatsApp: scegli contatto o gruppo</button><button type="button" class="btn wide" data-ap="wa">WhatsApp al numero del fornitore</button><button type="button" class="btn" data-ap="sms">SMS</button><button type="button" class="btn wide" data-ap="share">Invia con le foto (condividi)</button><button type="button" class="btn wide" data-ap="copy">Copia il messaggio</button></div>';
     h += '<p class="pv-hint">Il messaggio non viene archiviato. I ricambi scritti restano sulla scheda.</p>';
     return h + '</div>';
   }
@@ -1402,7 +1402,14 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     if (k === 'phclr') { AP.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); AP.photos = []; renderAp(); return; }
     var txt = orderText();
     if (k === 'wa') { var n = ricPhone(FORN); if (!n) { note('Scrivi prima il numero del fornitore, oppure usa «Scegli il contatto».', true); return; } apOpenUrl('https://wa.me/' + n + '?text=' + encodeURIComponent(txt)); return; }
-    if (k === 'wa2') { apOpenUrl('https://wa.me/?text=' + encodeURIComponent(txt)); return; }
+    if (k === 'wa2') {
+      var pf = AP.photos.map(function (p) { return p.file; });
+      if (navigator.share) {
+        try { if (pf.length && navigator.canShare && navigator.canShare({ files: pf })) await navigator.share({ files: pf, text: txt }); else await navigator.share({ text: txt }); return; }
+        catch (x) { if (x && x.name === 'AbortError') return; }
+      }
+      apOpenUrl('https://wa.me/?text=' + encodeURIComponent(txt)); return;
+    }
     if (k === 'sms') { var n2 = ricPhone(FORN); apOpenUrl('sms:' + (n2 ? '+' + n2 : '') + '?&body=' + encodeURIComponent(txt)); return; }
     if (k === 'copy') { try { await navigator.clipboard.writeText(txt); note('Messaggio copiato.'); } catch (x) { var ta = $('#ap-msg'); if (ta) { ta.removeAttribute('readonly'); ta.focus(); ta.select(); try { document.execCommand('copy'); note('Messaggio copiato.'); } catch (y) { note('Seleziona il testo e copialo a mano.', true); } ta.setAttribute('readonly', ''); } } return; }
     if (k === 'share') {
@@ -1630,7 +1637,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v45</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v46</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
