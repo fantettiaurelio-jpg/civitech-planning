@@ -1362,7 +1362,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     h += '<div class="pv-row"><div class="btn pv-pick">' + ICON.cam + 'Foto dei pezzi guasti<input type="file" id="ap-ph" accept="image/*" capture="environment" aria-label="Foto dei pezzi guasti"></div><button type="button" class="btn" data-ap="phclr"' + (AP.photos.length ? '' : ' disabled') + '>Togli foto (' + AP.photos.length + ')</button></div>';
     h += '<div class="athumbs">' + AP.photos.map(function (p) { return '<img src="' + p.url + '" alt="Foto pezzo">'; }).join('') + '</div>';
     h += '<div class="fld"><label for="ap-msg">Messaggio</label><textarea id="ap-msg" readonly>' + esc(orderText()) + '</textarea></div>';
-    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-ap="wa2">WhatsApp: scegli contatto o gruppo</button><button type="button" class="btn wide" data-ap="wa">WhatsApp al numero del fornitore</button><button type="button" class="btn wide" data-ap="share">Invia con le foto (condividi)</button><button type="button" class="btn wide" data-ap="copy">Copia il messaggio</button></div>';
+    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-ap="wa2">WhatsApp: scegli contatto o gruppo</button><button type="button" class="btn wide" data-ap="wa">WhatsApp al numero del fornitore</button><button type="button" class="btn primary wide" data-ap="ai">Chiedi a un’IA (Claude, ChatGPT…)</button><button type="button" class="btn wide" data-ap="share">Invia con le foto (condividi)</button><button type="button" class="btn wide" data-ap="copy">Copia il messaggio</button></div>';
     h += '<p class="pv-hint">Il messaggio non viene archiviato. I ricambi scritti restano sulla scheda.</p>';
     return h + '</div>';
   }
@@ -1400,6 +1400,17 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     if (k === 'radd') { s.ricambi = s.ricambi || []; s.ricambi.push({ c: '', d: '', q: 1 }); apTouch(); renderAp(); var ins = document.querySelectorAll('#ap-rows .rrow'); if (ins.length) { var f1 = ins[ins.length - 1].querySelector('input'); if (f1) f1.focus(); } return; }
     if (k === 'rdel') { (s.ricambi || []).splice(+b.dataset.i, 1); apTouch(); renderAp(); return; }
     if (k === 'phclr') { AP.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); AP.photos = []; renderAp(); return; }
+    if (k === 'ai') {
+      var ex = apList('esploso'), fl = AP.photos.map(function (p) { return p.file; }), i, bl, nex = 0;
+      for (i = 0; i < ex.length; i++) { bl = await apBlob(ex[i].id); if (bl) { fl.push(new File([bl], ex[i].name, { type: ex[i].mime })); nex++; } }
+      var q = 'Apparecchio: ' + (s.caldaia || '') + '.\nTi allego ' + AP.photos.length + ' foto dei pezzi guasti' + (nex ? ' e ' + nex + ' file con l\u2019esploso del modello' : '') + '.\nIndividua i pezzi guasti sull\u2019esploso e scrivi i codici ricambio leggendoli SOLO dall\u2019esploso o dalla lista pezzi allegata, senza inventarli (se un codice non è leggibile o sei in dubbio, dimmelo).\nPoi preparami un messaggio WhatsApp breve con elenco numerato (quantità x codice - descrizione), che inizia con "Richiesta ricambi" e "Apparecchio: ' + (s.caldaia || '') + '" e finisce con "Grazie" e _Aurelio_.';
+      if (navigator.share) {
+        try { if (fl.length && navigator.canShare && navigator.canShare({ files: fl })) await navigator.share({ files: fl, text: q }); else await navigator.share({ text: q }); return; }
+        catch (x) { if (x && x.name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(q); note('Richiesta copiata: incollala nell\u2019app IA e allega foto ed esploso.'); } catch (x) { note('Condivisione non disponibile su questo telefono.', true); }
+      return;
+    }
     var txt = orderText();
     if (k === 'wa') { var n = ricPhone(FORN); if (!n) { note('Scrivi prima il numero del fornitore, oppure usa «Scegli il contatto».', true); return; } apOpenUrl('https://wa.me/' + n + '?text=' + encodeURIComponent(txt)); return; }
     if (k === 'wa2') {
@@ -1637,7 +1648,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v47</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v48</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
