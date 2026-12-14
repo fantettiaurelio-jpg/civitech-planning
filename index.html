@@ -367,6 +367,22 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
 #lb .btn.danger { background: #fff; }
 #lb .btn.danger.on { background: var(--danger); color: #fff; }
 .menu .hint { margin: 0; color: var(--muted); font-size: 12px; }
+/* v45: apparecchio cliccabile, manuali, esplosi, ordine ricambi */
+.applink { color: #1555c0; text-decoration: underline; text-underline-offset: 2px; font-weight: 700; cursor: pointer; padding: 6px 2px; }
+#app, #pdfv { padding-left: 0; padding-right: 0; }
+#pdfv { z-index: 30; background: #e9edf1; }
+.vwbar { position: sticky; top: 52px; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; background: var(--bg); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.vwbar .btn { min-height: 40px; min-width: 44px; padding: 0 12px; }
+.vwbar input { width: 64px; min-height: 40px; text-align: center; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; }
+#vw-body { padding: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; text-align: center; }
+#vw-body canvas, #vw-body img { background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25); max-width: none; }
+.rrow { display: grid; grid-template-columns: minmax(0, 1fr) 70px 44px; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.rrow .d { grid-column: 1 / -1; }
+.rrow input { min-height: 44px; }
+.rrow .x { min-height: 44px; }
+.athumbs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.athumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+#ap-msg { min-height: 150px; font-size: 14px; }
 #pq { position: fixed; inset: 0; z-index: 45; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; padding: 16px; }
 #pq[hidden] { display: none; }
 #pq .box { background: #fff; border-radius: 14px; padding: 18px; max-width: 420px; width: 100%; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
@@ -399,6 +415,8 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
 <div id="mod" class="prev" hidden></div>
 <div id="ric" class="prev" hidden></div>
 <div id="pq" hidden></div>
+<div id="app" class="prev" hidden></div>
+<div id="pdfv" class="prev" hidden></div>
 <div id="lb" hidden><img id="lb-img" alt="Foto"><div class="lb-act"><button type="button" class="btn" data-lb="close">Chiudi</button><button type="button" class="btn danger" data-lb="del" hidden>Elimina foto</button></div></div>
 <input type="file" id="file" accept="application/pdf,image/*" tabindex="-1" aria-hidden="true" style="position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none">
 
@@ -474,7 +492,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     var todo = !s.fatta && !s.annullata, lav = s.lavorazione ? (todo ? '<b>' + esc(s.lavorazione) + '</b>' : esc(s.lavorazione)) : '';
     return [esc(s.orario || ''), lav].filter(Boolean).join(' \u00b7 ') || 'Nessuna lavorazione indicata';
   };
-  var appHTML = function (s) { var t = 'Apparecchio: ' + esc(s.caldaia); return !s.fatta && !s.annullata ? '<b>' + t + '</b>' : t; };
+  var appHTML = function (s) { var t = 'Apparecchio: <span class="applink" role="link" tabindex="0" data-act="apparecchio" data-sid="' + s.id + '">' + esc(s.caldaia) + '</span>'; return !s.fatta && !s.annullata ? '<b>' + t + '</b>' : t; };
   /* Ogni numero del campo telefono diventa un collegamento che avvia la chiamata (anche se ce ne sono due) */
   var telHTML = function (t) {
     return esc(t).replace(/\+?\d(?:[\d.\/-]| (?=\d)){4,}\d/g, function (m) { return '<a class="tl" href="tel:' + m.replace(/[^\d+]/g, '') + '" target="_top">' + m + '</a>'; });
@@ -1269,6 +1287,177 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     }
   });
 
+
+  /* ---------- v45: scheda apparecchio (manuale, esploso, ordine ricambi). File solo su questo telefono, per modello ---------- */
+  var APPD = { db: null, ok: false, files: {}, mem: {} }, AP = null, VW = null, FORN = '';
+  try { FORN = JSON.parse(localStorage.getItem(LS + '-fornitore') || '""') || ''; } catch (x) {}
+  function adbOpen() {
+    return new Promise(function (res) {
+      try {
+        var rq = indexedDB.open('civitech-apparecchi', 1);
+        rq.onupgradeneeded = function () { var d = rq.result; if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'id' }); if (!d.objectStoreNames.contains('blob')) d.createObjectStore('blob', { keyPath: 'id' }); };
+        rq.onsuccess = function () { res(rq.result); }; rq.onerror = function () { res(null); }; rq.onblocked = function () { res(null); };
+      } catch (e) { res(null); }
+    });
+  }
+  function adbTx(store, mode, fn) {
+    return new Promise(function (res) {
+      if (!APPD.db) { res(null); return; }
+      try { var tx = APPD.db.transaction(store, mode), rq = fn(tx.objectStore(store)); tx.oncomplete = function () { res(rq && rq.result !== undefined ? rq.result : true); }; tx.onerror = tx.onabort = function () { res(null); }; } catch (e) { res(null); }
+    });
+  }
+  async function appInit() {
+    APPD.db = await adbOpen(); APPD.ok = !!APPD.db;
+    if (APPD.db) { var all = await adbTx('meta', 'readonly', function (st) { return st.getAll(); }); (all && all.forEach ? all : []).forEach(function (m) { if (m && m.id) APPD.files[m.id] = m; }); }
+    dlog('apparecchi: archivio ' + (APPD.ok ? 'ok' : 'NON disponibile') + ', ' + Object.keys(APPD.files).length + ' file');
+  }
+  function apKey(s) { return norm(s.caldaia); }
+  function apLoc(sid) { var k, P, i; for (k in S.plannings) { P = S.plannings[k]; for (i = 0; i < (P.schede || []).length; i++) if (P.schede[i].id === sid) return { s: P.schede[i], pid: k }; } return null; }
+  function apSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function apList(tipo) { return Object.keys(APPD.files).map(function (k) { return APPD.files[k]; }).filter(function (m) { return m.mk === AP.mk && m.tipo === tipo; }).sort(function (a, b) { return a.added - b.added; }); }
+  async function apAdd(tipo, files) {
+    var n = 0, i, f, m, ok;
+    for (i = 0; i < files.length; i++) {
+      f = files[i]; if (!f || !f.size) continue;
+      m = { id: 'a' + rid(), mk: AP.mk, tipo: tipo, name: f.name || (tipo === 'esploso' ? 'Esploso' : 'Manuale'), mime: f.type || (/\.pdf$/i.test(f.name || '') ? 'application/pdf' : 'application/octet-stream'), size: f.size, added: Date.now() };
+      ok = await adbTx('blob', 'readwrite', function (st) { return st.put({ id: m.id, blob: f }); });
+      if (ok) await adbTx('meta', 'readwrite', function (st) { return st.put(m); }); else APPD.mem[m.id] = f;
+      APPD.files[m.id] = m; n++;
+    }
+    renderAp(); note(n ? (n === 1 ? 'File salvato su questo telefono.' : n + ' file salvati su questo telefono.') : 'Non sono riuscito a leggere il file.', !n);
+  }
+  async function apBlob(id) { if (APPD.mem[id]) return APPD.mem[id]; var r = await adbTx('blob', 'readonly', function (st) { return st.get(id); }); return r && r.blob ? r.blob : null; }
+  async function apDel(id) { await adbTx('blob', 'readwrite', function (st) { return st.delete(id); }); await adbTx('meta', 'readwrite', function (st) { return st.delete(id); }); delete APPD.mem[id]; delete APPD.files[id]; }
+
+  /* ---- ordine ricambi ---- */
+  function apSc() { var l = AP && apLoc(AP.sid); return l ? l.s : null; }
+  function apTouch() { var P = AP && S.plannings[AP.pid]; if (P) touch(P); }
+  function orderText() {
+    var s = apSc(), L = ['Richiesta ricambi', 'Apparecchio: ' + (s.caldaia || '')], rows = (s.ricambi || []).filter(function (r) { return (r.c || '').trim() || (r.d || '').trim(); });
+    if (AP.incl && s.nome) L.push('Rif. cliente: ' + s.nome);
+    L.push('');
+    if (!rows.length) L.push('(nessun ricambio indicato)');
+    rows.forEach(function (r, i) { L.push((i + 1) + ') ' + (r.q || 1) + ' x ' + ((r.c || '').trim() || '(codice da verificare)') + ((r.d || '').trim() ? ' - ' + r.d.trim() : '')); });
+    L.push(''); L.push('Grazie' + (AZ.nome ? ' - ' + AZ.nome : AZ.nomeTec ? ' - ' + AZ.nomeTec : ''));
+    return L.join('\n');
+  }
+  function apFileHTML(m) {
+    return '<div class="al"><b>' + esc(m.name) + '</b><span class="foot" style="text-align:left">' + apSize(m.size) + ' · ' + esc(fmtShort(new Date(m.added).toISOString().slice(0, 10))) + '</span><div class="row"><button type="button" class="btn primary" data-ap="open" data-id="' + m.id + '">Apri</button><button type="button" class="btn danger' + (AP.cf === m.id ? ' on' : '') + '" data-ap="del" data-id="' + m.id + '">' + (AP.cf === m.id ? 'Tocca ancora' : 'Elimina') + '</button></div></div>';
+  }
+  function apHTML() {
+    var s = apSc(); if (!s) return '<div class="pv-top"><h2>Apparecchio</h2><button type="button" class="btn" data-ap="close">Chiudi</button></div><p class="foot">Scheda non trovata.</p>';
+    var man = apList('manuale'), exp = apList('esploso'), h = '<div class="pv-top"><h2>Apparecchio</h2><button type="button" class="btn" data-ap="close">Chiudi</button></div><div class="wrap pv-body">';
+    h += '<div class="ro-banner"><b style="text-transform:none">' + esc(s.caldaia) + '</b><span class="foot" style="text-align:left">Manuali ed esplosi restano su questo telefono e valgono per tutti i clienti con questo modello.' + (APPD.ok ? '' : ' Attenzione: questo telefono non permette l’archivio, i file restano solo finché l’app è aperta.') + '</span></div>';
+    h += '<h3 class="pv-h">Manuale tecnico</h3>' + (man.length ? man.map(apFileHTML).join('') : '<p class="foot" style="text-align:left">Nessun manuale caricato.</p>') +
+      '<div class="btn primary pv-pick">Carica manuale (PDF)<input type="file" id="ap-up-manuale" accept="application/pdf,image/*" multiple aria-label="Carica manuale tecnico"></div>';
+    h += '<h3 class="pv-h">Esploso</h3>' + (exp.length ? exp.map(apFileHTML).join('') : '<p class="foot" style="text-align:left">Nessun esploso caricato.</p>') +
+      '<div class="pv-row"><div class="btn primary pv-pick">Carica esploso<input type="file" id="ap-up-esploso" accept="application/pdf,image/*" multiple aria-label="Carica esploso"></div><div class="btn pv-pick">' + ICON.cam + 'Foto<input type="file" id="ap-cam-esploso" accept="image/*" capture="environment" aria-label="Fotografa l’esploso"></div></div>';
+    h += '<h3 class="pv-h">Ordine ricambi</h3><div id="ap-rows">';
+    (s.ricambi || []).forEach(function (r, i) {
+      h += '<div class="rrow"><input type="text" data-ri="' + i + '" data-rf="c" placeholder="Codice" autocomplete="off" value="' + esc(r.c) + '"><input type="text" inputmode="numeric" data-ri="' + i + '" data-rf="q" aria-label="Quantità" value="' + esc(r.q || 1) + '"><button type="button" class="btn danger x" data-ap="rdel" data-i="' + i + '" aria-label="Togli">✕</button><input class="d" type="text" data-ri="' + i + '" data-rf="d" placeholder="Descrizione del pezzo" autocomplete="off" value="' + esc(r.d) + '"></div>';
+    });
+    h += '</div><button type="button" class="btn" data-ap="radd">+ Aggiungi ricambio</button>';
+    h += '<div class="fld"><label for="ap-tel">Numero WhatsApp del fornitore</label><input id="ap-tel" type="tel" inputmode="tel" autocomplete="off" placeholder="Es. 333 1234567" value="' + esc(FORN) + '"></div>';
+    h += '<label class="foot" style="display:flex;gap:8px;align-items:center;text-align:left"><input type="checkbox" id="ap-incl"' + (AP.incl ? ' checked' : '') + '> Scrivi il nome del cliente nel messaggio</label>';
+    h += '<div class="pv-row"><div class="btn pv-pick">' + ICON.cam + 'Foto dei pezzi guasti<input type="file" id="ap-ph" accept="image/*" capture="environment" aria-label="Foto dei pezzi guasti"></div><button type="button" class="btn" data-ap="phclr"' + (AP.photos.length ? '' : ' disabled') + '>Togli foto (' + AP.photos.length + ')</button></div>';
+    h += '<div class="athumbs">' + AP.photos.map(function (p) { return '<img src="' + p.url + '" alt="Foto pezzo">'; }).join('') + '</div>';
+    h += '<div class="fld"><label for="ap-msg">Messaggio</label><textarea id="ap-msg" readonly>' + esc(orderText()) + '</textarea></div>';
+    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-ap="wa">WhatsApp al fornitore</button><button type="button" class="btn" data-ap="wa2">Scegli il contatto</button><button type="button" class="btn" data-ap="sms">SMS</button><button type="button" class="btn wide" data-ap="share">Invia con le foto (condividi)</button><button type="button" class="btn wide" data-ap="copy">Copia il messaggio</button></div>';
+    h += '<p class="pv-hint">Il messaggio non viene archiviato. I ricambi scritti restano sulla scheda.</p>';
+    return h + '</div>';
+  }
+  function renderAp() { var el = $('#app'); if (!el || !AP) return; var y = el.scrollTop; el.innerHTML = apHTML(); el.scrollTop = y; }
+  function openAp(sid) {
+    var l = apLoc(sid); if (!l || !l.s.caldaia) return;
+    AP = { sid: sid, pid: l.pid, mk: apKey(l.s), cf: null, incl: true, photos: [] };
+    var el = $('#app'); el.hidden = false; document.body.style.overflow = 'hidden'; renderAp(); el.scrollTop = 0;
+  }
+  function closeAp() { if (AP) AP.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); AP = null; var el = $('#app'); el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; HC = {}; render(); }
+  function apOpenUrl(u) { var w = null; try { w = window.open(u, '_blank'); } catch (x) {} if (!w) { try { window.location.href = u; } catch (x) {} } }
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!AP || !t) return;
+    if (t.id === 'ap-tel') { FORN = t.value; try { localStorage.setItem(LS + '-fornitore', JSON.stringify(FORN)); } catch (x) {} return; }
+    if (t.id === 'ap-incl') { AP.incl = t.checked; var m0 = $('#ap-msg'); if (m0) m0.value = orderText(); return; }
+    if (t.dataset && t.dataset.ri != null) {
+      var s = apSc(); if (!s || !s.ricambi) return; var r = s.ricambi[+t.dataset.ri]; if (!r) return;
+      r[t.dataset.rf] = t.dataset.rf === 'q' ? (parseInt(t.value, 10) || '') : t.value; apTouch(); var m1 = $('#ap-msg'); if (m1) m1.value = orderText();
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!AP || !t) return;
+    if (t.id === 'ap-incl') { AP.incl = t.checked; var m0 = $('#ap-msg'); if (m0) m0.value = orderText(); return; }
+    var files = t.files ? Array.prototype.slice.call(t.files) : [];
+    if (t.id === 'ap-up-manuale') { t.value = ''; apAdd('manuale', files); }
+    else if (t.id === 'ap-up-esploso' || t.id === 'ap-cam-esploso') { t.value = ''; apAdd('esploso', files); }
+    else if (t.id === 'ap-ph') { t.value = ''; files.forEach(function (f) { AP.photos.push({ file: f, url: URL.createObjectURL(f) }); }); renderAp(); }
+  });
+  document.addEventListener('click', async function (e) {
+    var b = e.target.closest && e.target.closest('#app [data-ap]'); if (!b || !AP) return;
+    var k = b.dataset.ap, s = apSc();
+    if (k === 'close') { closeAp(); return; }
+    if (k === 'open') { openViewer(b.dataset.id); return; }
+    if (k === 'del') { if (AP.cf !== b.dataset.id) { AP.cf = b.dataset.id; renderAp(); return; } AP.cf = null; await apDel(b.dataset.id); renderAp(); note('File eliminato.'); return; }
+    if (k === 'radd') { s.ricambi = s.ricambi || []; s.ricambi.push({ c: '', d: '', q: 1 }); apTouch(); renderAp(); var ins = document.querySelectorAll('#ap-rows .rrow'); if (ins.length) { var f1 = ins[ins.length - 1].querySelector('input'); if (f1) f1.focus(); } return; }
+    if (k === 'rdel') { (s.ricambi || []).splice(+b.dataset.i, 1); apTouch(); renderAp(); return; }
+    if (k === 'phclr') { AP.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); AP.photos = []; renderAp(); return; }
+    var txt = orderText();
+    if (k === 'wa') { var n = ricPhone(FORN); if (!n) { note('Scrivi prima il numero del fornitore, oppure usa «Scegli il contatto».', true); return; } apOpenUrl('https://wa.me/' + n + '?text=' + encodeURIComponent(txt)); return; }
+    if (k === 'wa2') { apOpenUrl('https://wa.me/?text=' + encodeURIComponent(txt)); return; }
+    if (k === 'sms') { var n2 = ricPhone(FORN); apOpenUrl('sms:' + (n2 ? '+' + n2 : '') + '?&body=' + encodeURIComponent(txt)); return; }
+    if (k === 'copy') { try { await navigator.clipboard.writeText(txt); note('Messaggio copiato.'); } catch (x) { var ta = $('#ap-msg'); if (ta) { ta.removeAttribute('readonly'); ta.focus(); ta.select(); try { document.execCommand('copy'); note('Messaggio copiato.'); } catch (y) { note('Seleziona il testo e copialo a mano.', true); } ta.setAttribute('readonly', ''); } } return; }
+    if (k === 'share') {
+      var files = AP.photos.map(function (p) { return p.file; });
+      if (navigator.canShare && files.length && navigator.canShare({ files: files })) { try { await navigator.share({ files: files, text: txt, title: 'Richiesta ricambi' }); } catch (x) { if (x && x.name !== 'AbortError') note('Condivisione non riuscita.', true); } }
+      else if (navigator.share && !files.length) { try { await navigator.share({ text: txt }); } catch (x) {} }
+      else note(files.length ? 'Questo telefono non permette di condividere le foto: usa WhatsApp e allegale a mano.' : 'Aggiungi prima le foto dei pezzi guasti.', true);
+    }
+  });
+  document.addEventListener('keydown', function (e) { var t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.classList && t.classList.contains('applink')) { e.preventDefault(); t.click(); } });
+
+  /* ---- lettore: PDF a pagine, immagini con zoom ---- */
+  async function openViewer(id) {
+    var m = APPD.files[id], blob = m && await apBlob(id); if (!blob) { note('Non trovo il file su questo telefono.', true); return; }
+    var el = $('#pdfv'), isPdf = /pdf/i.test(m.mime) || /\.pdf$/i.test(m.name);
+    VW = { id: id, z: 1, n: 1, doc: null, tok: 0, task: null, url: null, pdf: isPdf };
+    if (isPdf) {
+      if (!window.pdfjsLib) {
+        VW.url = URL.createObjectURL(blob); var a = document.createElement('a'); a.href = VW.url; a.target = '_blank'; a.rel = 'noopener'; a.download = m.name; document.body.appendChild(a); a.click(); a.remove();
+        note('Il lettore PDF non è disponibile (serve internet la prima volta): ho scaricato il file, aprilo dai Download.', true); VW = null; return;
+      }
+      try { pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; VW.doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise; }
+      catch (x) { note('Non riesco ad aprire questo PDF.', true); VW = null; return; }
+    } else VW.url = URL.createObjectURL(blob);
+    el.hidden = false;
+    el.innerHTML = '<div class="pv-top"><h2 style="font-size:16px;text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">' + esc(m.name) + '</h2><button type="button" class="btn" data-vw="close">Chiudi</button></div>' +
+      '<div class="vwbar">' + (isPdf ? '<button type="button" class="btn" data-vw="prev" aria-label="Pagina precedente">◀</button><input id="vw-pg" type="text" inputmode="numeric" aria-label="Pagina" value="1"><span id="vw-of" class="foot">/ ' + VW.doc.numPages + '</span><button type="button" class="btn" data-vw="next" aria-label="Pagina successiva">▶</button>' : '') +
+      '<button type="button" class="btn" data-vw="zout" aria-label="Riduci">−</button><button type="button" class="btn" data-vw="zin" aria-label="Ingrandisci">+</button></div><div id="vw-body"></div>';
+    vwDraw(); el.scrollTop = 0;
+  }
+  async function vwDraw() {
+    var V = VW; if (!V) return; var body = $('#vw-body');
+    if (!V.pdf) { body.innerHTML = '<img alt="Immagine" src="' + V.url + '" style="width:' + Math.round(V.z * 100) + '%">'; return; }
+    var tok = ++V.tok, pg = await V.doc.getPage(V.n); if (tok !== V.tok || !VW) return;
+    var v1 = pg.getViewport({ scale: 1 }), w = Math.max(200, body.clientWidth - 16), sc = w / v1.width * V.z, dpr = Math.min(window.devicePixelRatio || 1, 2), vp = pg.getViewport({ scale: sc * dpr });
+    var cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height); cv.style.width = Math.floor(vp.width / dpr) + 'px'; cv.style.height = Math.floor(vp.height / dpr) + 'px';
+    if (V.task) { try { V.task.cancel(); } catch (x) {} }
+    V.task = pg.render({ canvasContext: cv.getContext('2d'), canvas: cv, viewport: vp });
+    try { await V.task.promise; } catch (x) { return; }
+    if (tok !== V.tok || !VW) return; body.innerHTML = ''; body.appendChild(cv);
+    var inp = $('#vw-pg'); if (inp) inp.value = V.n; window.scrollTo(0, 0); var pe = $('#pdfv'); if (pe) pe.scrollTop = 0;
+  }
+  function closeViewer() { if (VW) { if (VW.task) { try { VW.task.cancel(); } catch (x) {} } if (VW.url) URL.revokeObjectURL(VW.url); if (VW.doc) { try { VW.doc.destroy(); } catch (x) {} } } VW = null; var el = $('#pdfv'); el.hidden = true; el.innerHTML = ''; }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#pdfv [data-vw]'); if (!b || !VW) return; var k = b.dataset.vw;
+    if (k === 'close') { closeViewer(); return; }
+    if (k === 'zin') VW.z = Math.min(4, VW.z * 1.25); else if (k === 'zout') VW.z = Math.max(0.5, VW.z / 1.25);
+    else if (k === 'next' && VW.doc && VW.n < VW.doc.numPages) VW.n++; else if (k === 'prev' && VW.n > 1) VW.n--;
+    vwDraw();
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (!VW || !t || t.id !== 'vw-pg') return; var n = parseInt(t.value, 10);
+    if (n >= 1 && VW.doc && n <= VW.doc.numPages) { VW.n = n; vwDraw(); } else t.value = VW.n;
+  });
+
   /* ---- planning vuoto / cancella tutto ---- */
   function dropRemote(id) {
     if (S.mode !== 'db' || !base) return;
@@ -1441,7 +1630,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v44</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v45</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
@@ -2091,6 +2280,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     var a = b.dataset.act, sid = b.dataset.sid, p = current(), s = sid ? (S.view === 'detail' ? (S.plannings[S.detailId].schede.filter(function (x) { return x.id === sid; })[0]) : findS(sid)) : null;
     if (a === 'prev') { S.menu = false; render(); pvOpen(); }
     else if (a === 'ricevuta' && s) { openRic(s); }
+    else if (a === 'apparecchio') { openAp(b.dataset.sid); }
     else if ((a === 'modulo' || a === 'storico') && s) { openMod(s, S.view === 'detail' ? S.detailId : (p && p.id)); }
     else if (a === 'hideseen' && s) { var PP = S.view === 'detail' ? S.plannings[S.detailId] : p; s.seenOff = true; if (PP) touch(PP); render(); note('Avviso nascosto. Lo storico resta nel modulo del cliente.'); }
     else if (a === 'hideseenall' && p) { p.schede.forEach(function (x) { x.seenOff = true; }); touch(p); render(); note('Avvisi nascosti. Lo storico resta nel modulo di ogni cliente.'); }
@@ -2441,6 +2631,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     await initStore();
     Object.keys(S.plannings).forEach(function (k) { var q = S.plannings[k]; if (!q || q.status === 'deleted' || !Array.isArray(q.schede)) delete S.plannings[k]; });
     await modInit();
+    await appInit();
     S.ready = true; render();
     checkAlarms(); setInterval(checkAlarms, 15000);
     setInterval(function () { if (S.mode === 'db' && Object.keys(pend).length && !Object.keys(inflight).length) flushAll(); }, 20000);
