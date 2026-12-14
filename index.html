@@ -1338,7 +1338,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     L.push('');
     if (!rows.length) L.push('(nessun ricambio indicato)');
     rows.forEach(function (r, i) { L.push((i + 1) + ') ' + (r.q || 1) + ' x ' + ((r.c || '').trim() || '(codice da verificare)') + ((r.d || '').trim() ? ' - ' + r.d.trim() : '')); });
-    L.push(''); L.push('Grazie' + (AZ.nome ? ' - ' + AZ.nome : AZ.nomeTec ? ' - ' + AZ.nomeTec : ''));
+    L.push(''); L.push('Grazie'); L.push('_Aurelio_');
     return L.join('\n');
   }
   function apFileHTML(m) {
@@ -1362,7 +1362,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     h += '<div class="pv-row"><div class="btn pv-pick">' + ICON.cam + 'Foto dei pezzi guasti<input type="file" id="ap-ph" accept="image/*" capture="environment" aria-label="Foto dei pezzi guasti"></div><button type="button" class="btn" data-ap="phclr"' + (AP.photos.length ? '' : ' disabled') + '>Togli foto (' + AP.photos.length + ')</button></div>';
     h += '<div class="athumbs">' + AP.photos.map(function (p) { return '<img src="' + p.url + '" alt="Foto pezzo">'; }).join('') + '</div>';
     h += '<div class="fld"><label for="ap-msg">Messaggio</label><textarea id="ap-msg" readonly>' + esc(orderText()) + '</textarea></div>';
-    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-ap="wa2">WhatsApp: scegli contatto o gruppo</button><button type="button" class="btn wide" data-ap="wa">WhatsApp al numero del fornitore</button><button type="button" class="btn" data-ap="sms">SMS</button><button type="button" class="btn wide" data-ap="share">Invia con le foto (condividi)</button><button type="button" class="btn wide" data-ap="copy">Copia il messaggio</button></div>';
+    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-ap="wa2">WhatsApp: scegli contatto o gruppo</button><button type="button" class="btn wide" data-ap="wa">WhatsApp al numero del fornitore</button><button type="button" class="btn wide" data-ap="share">Invia con le foto (condividi)</button><button type="button" class="btn wide" data-ap="copy">Copia il messaggio</button></div>';
     h += '<p class="pv-hint">Il messaggio non viene archiviato. I ricambi scritti restano sulla scheda.</p>';
     return h + '</div>';
   }
@@ -1637,7 +1637,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v46</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v47</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
