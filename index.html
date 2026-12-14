@@ -1333,7 +1333,8 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   function apSc() { var l = AP && apLoc(AP.sid); return l ? l.s : null; }
   function apTouch() { var P = AP && S.plannings[AP.pid]; if (P) touch(P); }
   function orderText() {
-    var s = apSc(), L = ['Richiesta ricambi', 'Apparecchio: ' + (s.caldaia || '')], rows = (s.ricambi || []).filter(function (r) { return (r.c || '').trim() || (r.d || '').trim(); });
+    var s = apSc(); if ((s.ricMsg || '').trim()) { var T = s.ricMsg.trim(); return /aurelio/i.test(T.slice(-40)) ? T : T + '\n\nGrazie\n_Aurelio_'; }
+    var L = ['Richiesta ricambi', 'Apparecchio: ' + (s.caldaia || '')], rows = (s.ricambi || []).filter(function (r) { return (r.c || '').trim() || (r.d || '').trim(); });
     if (AP.incl && s.nome) L.push('Rif. cliente: ' + s.nome);
     L.push('');
     if (!rows.length) L.push('(nessun ricambio indicato)');
@@ -1361,6 +1362,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     h += '<label class="foot" style="display:flex;gap:8px;align-items:center;text-align:left"><input type="checkbox" id="ap-incl"' + (AP.incl ? ' checked' : '') + '> Scrivi il nome del cliente nel messaggio</label>';
     h += '<div class="pv-row"><div class="btn pv-pick">' + ICON.cam + 'Foto dei pezzi guasti<input type="file" id="ap-ph" accept="image/*" capture="environment" aria-label="Foto dei pezzi guasti"></div><button type="button" class="btn" data-ap="phclr"' + (AP.photos.length ? '' : ' disabled') + '>Togli foto (' + AP.photos.length + ')</button></div>';
     h += '<div class="athumbs">' + AP.photos.map(function (p) { return '<img src="' + p.url + '" alt="Foto pezzo">'; }).join('') + '</div>';
+    h += '<div class="fld"><label for="ap-ia">Risposta dell\u2019IA (incolla qui il messaggio con i codici)</label><textarea id="ap-ia" rows="5" placeholder="Copia la risposta di ChatGPT o Claude e incollala qui">' + esc(s.ricMsg || '') + '</textarea></div><div class="pv-row"><button type="button" class="btn" data-ap="paste">Incolla dagli appunti</button><button type="button" class="btn danger" data-ap="iaclr"' + ((s.ricMsg || '').trim() ? '' : ' disabled') + '>Cancella testo IA</button></div>' + ((s.ricMsg || '').trim() ? '<p class="pv-hint">Verrà inviato il testo dell\u2019IA qui sotto, al posto dell\u2019elenco automatico.</p>' : '');
     h += '<div class="fld"><label for="ap-msg">Messaggio</label><textarea id="ap-msg" readonly>' + esc(orderText()) + '</textarea></div>';
     h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-ap="wa2">WhatsApp: scegli contatto o gruppo</button><button type="button" class="btn wide" data-ap="wa">WhatsApp al numero del fornitore</button><button type="button" class="btn primary wide" data-ap="ai">Chiedi a un’IA (Claude, ChatGPT…)</button><button type="button" class="btn wide" data-ap="share">Invia con le foto (condividi)</button><button type="button" class="btn wide" data-ap="copy">Copia il messaggio</button></div>';
     h += '<p class="pv-hint">Il messaggio non viene archiviato. I ricambi scritti restano sulla scheda.</p>';
@@ -1377,6 +1379,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   document.addEventListener('input', function (e) {
     var t = e.target; if (!AP || !t) return;
     if (t.id === 'ap-tel') { FORN = t.value; try { localStorage.setItem(LS + '-fornitore', JSON.stringify(FORN)); } catch (x) {} return; }
+    if (t.id === 'ap-ia') { var s0 = apSc(); if (s0) { s0.ricMsg = t.value; apTouch(); var m2 = $('#ap-msg'); if (m2) m2.value = orderText(); } return; }
     if (t.id === 'ap-incl') { AP.incl = t.checked; var m0 = $('#ap-msg'); if (m0) m0.value = orderText(); return; }
     if (t.dataset && t.dataset.ri != null) {
       var s = apSc(); if (!s || !s.ricambi) return; var r = s.ricambi[+t.dataset.ri]; if (!r) return;
@@ -1400,6 +1403,8 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     if (k === 'radd') { s.ricambi = s.ricambi || []; s.ricambi.push({ c: '', d: '', q: 1 }); apTouch(); renderAp(); var ins = document.querySelectorAll('#ap-rows .rrow'); if (ins.length) { var f1 = ins[ins.length - 1].querySelector('input'); if (f1) f1.focus(); } return; }
     if (k === 'rdel') { (s.ricambi || []).splice(+b.dataset.i, 1); apTouch(); renderAp(); return; }
     if (k === 'phclr') { AP.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); AP.photos = []; renderAp(); return; }
+    if (k === 'paste') { try { var pt = await navigator.clipboard.readText(); if (pt && pt.trim()) { s.ricMsg = pt; apTouch(); renderAp(); note('Testo incollato.'); } else note('Appunti vuoti: copia prima la risposta dell\u2019IA.', true); } catch (x) { var ia = $('#ap-ia'); if (ia) ia.focus(); note('Tieni premuto nel riquadro e scegli «Incolla».', true); } return; }
+    if (k === 'iaclr') { s.ricMsg = ''; apTouch(); renderAp(); return; }
     if (k === 'ai') {
       var ex = apList('esploso'), fl = AP.photos.map(function (p) { return p.file; }), i, bl, nex = 0;
       for (i = 0; i < ex.length; i++) { bl = await apBlob(ex[i].id); if (bl) { fl.push(new File([bl], ex[i].name, { type: ex[i].mime })); nex++; } }
@@ -1648,7 +1653,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v48</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v49</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
