@@ -1441,7 +1441,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v43</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v44</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
@@ -2357,7 +2357,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
         txt(s.orario || '', mid(3), y + 19, 10.5, false, { align: 'center' });
         var pay = s.annullata ? '' : s.pag === 'pos' ? 'POS ' + money(s.pagImporto) : s.pag === 'contanti' ? 'CONTANTI ' + money(s.pagImporto) : s.pag === 'bollino' ? 'BOLLINI ' + money(s.pagImporto) : '';
         if (!s.annullata && s.bollini) pay = (pay ? pay + ' + ' : '') + 'BOLLINI ' + money(s.bollini);
-        var hasPay = !s.annullata && !!s.pag, hasBol = !s.annullata && s.bollini > 0, reserve = (hasPay && hasBol) ? 35 : 22;
+        var hasPay = !s.annullata && !!s.pag, hasBol = !s.annullata && s.bollini > 0, reserve = (hasPay && hasBol) ? 36 : 24;
         if (pay) { var pfs = 9; doc.setFont('times', 'bold'); for (; pfs > 5.5; pfs -= 0.5) { doc.setFontSize(pfs); if (doc.getTextWidth(clean(pay)) <= 104) break; } txt(pay, mid(4), y + 19, pfs, true, { align: 'center' }); }
         var lx = X + 8, rx = X + 292;
         txt(s.nome, lx, y + 40, 10.5, false);
@@ -2377,12 +2377,12 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
           dl.slice(0, 5).forEach(function (ln) { if (ty < y + BH - reserve + 14) doc.text(ln, rx, ty); ty += dlh; });
         }
         if (s.note) {
-          var nlab = (s.annullata ? 'MOTIVO: ' : 'NOTE: ') + clean(s.note), nroom = y + BH - reserve - ty, nfs = 10.5, nl, nlh;
+          var nlab = (s.annullata ? 'MOTIVO: ' : 'NOTE: ') + clean(s.note), nroom = y + BH - reserve - ty, nfs = 11.5, nl, nlh;
           doc.setFont('times', 'bold');
-          for (; nfs >= 7; nfs -= 0.5) { doc.setFontSize(nfs); nl = doc.splitTextToSize(nlab, 258); nlh = nfs * 1.1; if (nl.length * nlh <= nroom) break; }
-          if (nfs < 7) { nfs = 7; doc.setFontSize(7); nl = doc.splitTextToSize(nlab, 258); nlh = 7.7; }
+          for (; nfs >= 9.5; nfs -= 0.5) { doc.setFontSize(nfs); nl = doc.splitTextToSize(nlab, 258); nlh = nfs * 1.1; if (nl.length * nlh <= nroom) break; }
+          if (nfs < 9.5) { nfs = 9.5; doc.setFontSize(9.5); nl = doc.splitTextToSize(nlab, 258); nlh = 10.5; }
           var nfit = Math.max(1, Math.floor(nroom / nlh));
-          if (nl.length > nfit) { over.push({ n: i + 1, nome: s.nome, orario: s.orario, text: nlab }); nl = nl.slice(0, Math.max(0, nfit - 1)).concat(['... (testo completo in fondo)']); }
+          if (nl.length > nfit) { over.push({ n: i + 1, nome: s.nome, orario: s.orario, text: nlab }); nl = nl.slice(0, nfit); var lastL = nl[nfit - 1], suf = ' ... (segue in fondo)'; while (lastL.length > 3 && doc.getTextWidth(lastL + suf) > 258) lastL = lastL.slice(0, -1); nl[nfit - 1] = lastL + suf; }
           nl.forEach(function (ln) { doc.text(ln, rx, ty + 4); ty += nlh; });
         }
         if (hasPay) txt('PAGATO ' + (s.pag === 'pos' ? 'CON POS' : s.pag === 'bollino' ? 'CON BOLLINI' : 'IN CONTANTI') + ': ' + money(s.pagImporto), rx, y + BH - (hasBol ? 22 : 9), 11, true);
