@@ -1308,18 +1308,35 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   async function appInit() {
     APPD.db = await adbOpen(); APPD.ok = !!APPD.db;
+    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (x) {}
     if (APPD.db) { var all = await adbTx('meta', 'readonly', function (st) { return st.getAll(); }); (all && all.forEach ? all : []).forEach(function (m) { if (m && m.id) APPD.files[m.id] = m; }); }
     dlog('apparecchi: archivio ' + (APPD.ok ? 'ok' : 'NON disponibile') + ', ' + Object.keys(APPD.files).length + ' file');
   }
   function apKey(s) { return norm(s.caldaia); }
   function apLoc(sid) { var k, P, i; for (k in S.plannings) { P = S.plannings[k]; for (i = 0; i < (P.schede || []).length; i++) if (P.schede[i].id === sid) return { s: P.schede[i], pid: k }; } return null; }
   function apSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
-  function apList(tipo) { return Object.keys(APPD.files).map(function (k) { return APPD.files[k]; }).filter(function (m) { return m.mk === AP.mk && m.tipo === tipo; }).sort(function (a, b) { return a.added - b.added; }); }
+  function apFit(m) { return m.mk === AP.mk || (m.mks || []).indexOf(AP.mk) >= 0; }
+  function apSim(tipo) {
+    var a = AP.mk, out = [];
+    Object.keys(APPD.files).forEach(function (k) {
+      var m = APPD.files[k]; if (m.tipo !== tipo || apFit(m)) return; var b = m.mk, i = 0;
+      while (i < a.length && i < b.length && a[i] === b[i]) i++;
+      if (i >= 8 || (a.length >= 6 && b.indexOf(a) >= 0) || (b.length >= 6 && a.indexOf(b) >= 0)) out.push(m);
+    });
+    return out;
+  }
+  function apSimHTML(tipo) {
+    var l = apSim(tipo); if (!l.length) return '';
+    return '<p class="foot" style="text-align:left"><b>File di modelli simili</b> (stesso apparecchio con nome scritto in modo diverso?):</p>' + l.map(function (m) {
+      return '<div class="al"><b>' + esc(m.name) + '</b><span class="foot" style="text-align:left">salvato per: ' + esc(m.mod || m.mk) + '</span><div class="row"><button type="button" class="btn" data-ap="open" data-id="' + m.id + '">Apri</button><button type="button" class="btn primary" data-ap="link" data-id="' + m.id + '">Usa anche per questo modello</button></div></div>';
+    }).join('');
+  }
+  function apList(tipo) { return Object.keys(APPD.files).map(function (k) { return APPD.files[k]; }).filter(function (m) { return apFit(m) && m.tipo === tipo; }).sort(function (a, b) { return a.added - b.added; }); }
   async function apAdd(tipo, files) {
     var n = 0, i, f, m, ok;
     for (i = 0; i < files.length; i++) {
       f = files[i]; if (!f || !f.size) continue;
-      m = { id: 'a' + rid(), mk: AP.mk, tipo: tipo, name: f.name || (tipo === 'esploso' ? 'Esploso' : 'Manuale'), mime: f.type || (/\.pdf$/i.test(f.name || '') ? 'application/pdf' : 'application/octet-stream'), size: f.size, added: Date.now() };
+      m = { id: 'a' + rid(), mk: AP.mk, mod: (apSc() || {}).caldaia || '', tipo: tipo, name: f.name || (tipo === 'esploso' ? 'Esploso' : 'Manuale'), mime: f.type || (/\.pdf$/i.test(f.name || '') ? 'application/pdf' : 'application/octet-stream'), size: f.size, added: Date.now() };
       ok = await adbTx('blob', 'readwrite', function (st) { return st.put({ id: m.id, blob: f }); });
       if (ok) await adbTx('meta', 'readwrite', function (st) { return st.put(m); }); else APPD.mem[m.id] = f;
       APPD.files[m.id] = m; n++;
@@ -1348,10 +1365,10 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   function apHTML() {
     var s = apSc(); if (!s) return '<div class="pv-top"><h2>Apparecchio</h2><button type="button" class="btn" data-ap="close">Chiudi</button></div><p class="foot">Scheda non trovata.</p>';
     var man = apList('manuale'), exp = apList('esploso'), h = '<div class="pv-top"><h2>Apparecchio</h2><button type="button" class="btn" data-ap="close">Chiudi</button></div><div class="wrap pv-body">';
-    h += '<div class="ro-banner"><b style="text-transform:none">' + esc(s.caldaia) + '</b><span class="foot" style="text-align:left">Manuali ed esplosi restano su questo telefono e valgono per tutti i clienti con questo modello.' + (APPD.ok ? '' : ' Attenzione: questo telefono non permette l’archivio, i file restano solo finché l’app è aperta.') + '</span></div>';
-    h += '<h3 class="pv-h">Manuale tecnico</h3>' + (man.length ? man.map(apFileHTML).join('') : '<p class="foot" style="text-align:left">Nessun manuale caricato.</p>') +
+    h += '<div class="ro-banner"><b style="text-transform:none">' + esc(s.caldaia) + '</b><span class="foot" style="text-align:left">Manuali ed esplosi restano memorizzati su questo telefono e si ritrovano da soli su tutte le schede con questo stesso modello.' + (APPD.ok ? '' : ' Attenzione: questo telefono non permette l’archivio, i file restano solo finché l’app è aperta.') + '</span></div>';
+    h += '<h3 class="pv-h">Manuale tecnico</h3>' + (man.length ? man.map(apFileHTML).join('') : '<p class="foot" style="text-align:left">Nessun manuale caricato.</p>') + apSimHTML('manuale') +
       '<div class="btn primary pv-pick">Carica manuale (PDF)<input type="file" id="ap-up-manuale" accept="application/pdf,image/*" multiple aria-label="Carica manuale tecnico"></div>';
-    h += '<h3 class="pv-h">Esploso</h3>' + (exp.length ? exp.map(apFileHTML).join('') : '<p class="foot" style="text-align:left">Nessun esploso caricato.</p>') +
+    h += '<h3 class="pv-h">Esploso</h3>' + (exp.length ? exp.map(apFileHTML).join('') : '<p class="foot" style="text-align:left">Nessun esploso caricato.</p>') + apSimHTML('esploso') +
       '<div class="pv-row"><div class="btn primary pv-pick">Carica esploso<input type="file" id="ap-up-esploso" accept="application/pdf,image/*" multiple aria-label="Carica esploso"></div><div class="btn pv-pick">' + ICON.cam + 'Foto<input type="file" id="ap-cam-esploso" accept="image/*" capture="environment" aria-label="Fotografa l’esploso"></div></div>';
     h += '<h3 class="pv-h">Ordine ricambi</h3><div id="ap-rows">';
     (s.ricambi || []).forEach(function (r, i) {
@@ -1398,6 +1415,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     var b = e.target.closest && e.target.closest('#app [data-ap]'); if (!b || !AP) return;
     var k = b.dataset.ap, s = apSc();
     if (k === 'close') { closeAp(); return; }
+    if (k === 'link') { var fm = APPD.files[b.dataset.id]; if (fm) { fm.mks = (fm.mks || []).concat([AP.mk]); await adbTx('meta', 'readwrite', function (st) { return st.put(fm); }); renderAp(); note('Collegato: lo ritroverai anche con questo modello.'); } return; }
     if (k === 'open') { openViewer(b.dataset.id); return; }
     if (k === 'del') { if (AP.cf !== b.dataset.id) { AP.cf = b.dataset.id; renderAp(); return; } AP.cf = null; await apDel(b.dataset.id); renderAp(); note('File eliminato.'); return; }
     if (k === 'radd') { s.ricambi = s.ricambi || []; s.ricambi.push({ c: '', d: '', q: 1 }); apTouch(); renderAp(); var ins = document.querySelectorAll('#ap-rows .rrow'); if (ins.length) { var f1 = ins[ins.length - 1].querySelector('input'); if (f1) f1.focus(); } return; }
@@ -1653,7 +1671,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v49</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v50</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
