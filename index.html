@@ -1671,7 +1671,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v50</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v51</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
@@ -2598,8 +2598,19 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
         var nt = 'NOTE:' + (s.notaOrig || '');
         rich(nt, lx, y + 151, 262, 10, 10, 2);
         txt('APPARECCHIO: ' + (s.caldaia || ''), rx, y + 40, 10.5, false);
-        txt('DESCRIZIONE:', rx, y + 68, 10.5, false);
-        var ty = y + 86.5;
+        /* v51: se le note non starebbero in modo leggibile (>= 8 pt), la descrizione sale di 14 pt per lasciare piu' posto alle note */
+        var shift = 0;
+        if (s.note) {
+          var lavN = 0, detN = 0, detLh = 12;
+          if (s.lavorazione) { doc.setFont('times', 'bold'); doc.setFontSize(10.5); lavN = Math.min(2, doc.splitTextToSize(clean(s.lavorazione), 258).length); }
+          if (s.dettagli) { doc.setFont('times', 'normal'); doc.setFontSize(10.5); var dl0 = doc.splitTextToSize(clean(s.dettagli), 258); if (dl0.length > 3) { detLh = 10.5; } detN = Math.min(5, dl0.length); }
+          var room0 = BH - reserve - (86.5 + lavN * 12 + detN * detLh);
+          doc.setFont('times', 'bold'); doc.setFontSize(8);
+          var nl0 = doc.splitTextToSize((s.annullata ? 'MOTIVO: ' : 'NOTE: ') + clean(s.note), 258);
+          if (nl0.length * 8 * 1.08 > room0) shift = 14;
+        }
+        txt('DESCRIZIONE:', rx, y + 68 - shift, 10.5, false);
+        var ty = y + 86.5 - shift;
         if (s.lavorazione) { doc.setFont('times', 'bold'); doc.setFontSize(10.5); doc.splitTextToSize(clean(s.lavorazione), 258).slice(0, 2).forEach(function (ln) { doc.text(ln, rx, ty); ty += 12; }); }
         if (s.dettagli) {
           doc.setFont('times', 'normal'); doc.setFontSize(10.5);
@@ -2610,8 +2621,8 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
         if (s.note) {
           var nlab = (s.annullata ? 'MOTIVO: ' : 'NOTE: ') + clean(s.note), nroom = y + BH - reserve - ty, nfs = 11.5, nl, nlh;
           doc.setFont('times', 'bold');
-          for (; nfs >= 9.5; nfs -= 0.5) { doc.setFontSize(nfs); nl = doc.splitTextToSize(nlab, 258); nlh = nfs * 1.1; if (nl.length * nlh <= nroom) break; }
-          if (nfs < 9.5) { nfs = 9.5; doc.setFontSize(9.5); nl = doc.splitTextToSize(nlab, 258); nlh = 10.5; }
+          for (; nfs >= 5.5; nfs -= 0.5) { doc.setFontSize(nfs); nl = doc.splitTextToSize(nlab, 258); nlh = nfs * 1.08; if (nl.length * nlh <= nroom) break; }
+          if (nfs < 5.5) { nfs = 5.5; doc.setFontSize(5.5); nl = doc.splitTextToSize(nlab, 258); nlh = 5.5 * 1.08; }
           var nfit = Math.max(1, Math.floor(nroom / nlh));
           if (nl.length > nfit) { over.push({ n: i + 1, nome: s.nome, orario: s.orario, text: nlab }); nl = nl.slice(0, nfit); var lastL = nl[nfit - 1], suf = ' ... (segue in fondo)'; while (lastL.length > 3 && doc.getTextWidth(lastL + suf) > 258) lastL = lastL.slice(0, -1); nl[nfit - 1] = lastL + suf; }
           nl.forEach(function (ln) { doc.text(ln, rx, ty + 4); ty += nlh; });
