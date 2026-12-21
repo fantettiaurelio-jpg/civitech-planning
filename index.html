@@ -1238,7 +1238,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     h += '<div class="seg" role="group" aria-label="Pagamento"><button type="button" data-rc="pag" data-v="" class="' + (!R.pag ? 'on' : '') + '">Non indicare</button><button type="button" data-rc="pag" data-v="contanti" class="cash' + (R.pag === 'contanti' ? ' on' : '') + '">Contanti</button><button type="button" data-rc="pag" data-v="pos" class="pos' + (R.pag === 'pos' ? ' on' : '') + '">POS</button></div>';
     h += '<h3 class="pv-h">Firma del cliente</h3><canvas id="ric-pad" class="pad" width="700" height="220"></canvas><button type="button" class="btn" data-rc="clrcli">Cancella firma</button>';
     h += '<h3 class="pv-h">Anteprima</h3><canvas id="ric-prev" width="900" height="1273"></canvas>';
-    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-rc="share">' + ICON.up + 'Invia ricevuta (immagine)</button><button type="button" class="btn" data-rc="wa">WhatsApp (testo)</button><button type="button" class="btn" data-rc="sms">SMS (testo)</button><button type="button" class="btn wide" data-rc="save">' + ICON.down + 'Salva immagine</button></div>';
+    h += '<div class="ric-acts"><button type="button" class="btn primary wide" data-rc="wab">' + ICON.up + 'WhatsApp Business: invia il testo al cliente</button><button type="button" class="btn primary wide" data-rc="share">' + ICON.up + 'Invia la foto della ricevuta (scegli WhatsApp Business)</button><button type="button" class="btn wide" data-rc="sharepdf">' + ICON.doc + 'Invia la ricevuta in PDF (scegli WhatsApp Business)</button><button type="button" class="btn" data-rc="wa">WhatsApp normale (testo)</button><button type="button" class="btn" data-rc="sms">SMS (testo)</button><button type="button" class="btn wide" data-rc="save">' + ICON.down + 'Salva immagine</button></div>';
     h += '<p class="pv-hint">«Invia ricevuta» apre l’elenco del telefono: scegli WhatsApp o Messaggi e il cliente. WhatsApp e SMS in testo si aprono già con il numero del cliente.</p>';
     h += '<details id="ric-az"' + (open ? ' open' : '') + '><summary>Dati azienda e firma del tecnico</summary><div class="alin">';
     AZF.forEach(function (f) { h += '<div class="fld"><label for="af-' + f[0] + '">' + f[1] + '</label><input id="af-' + f[0] + '" type="text" data-af="' + f[0] + '" autocomplete="off" value="' + esc(AZ[f[0]]) + '"></div>'; });
@@ -1253,6 +1253,23 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     initPad($('#ric-pad'), ricDraw); initPad($('#ric-tec')); ricDraw();
   }
   function closeRic() { R = null; var el = $('#ric'); if (el) { el.hidden = true; el.innerHTML = ''; } document.body.style.overflow = ''; }
+  function ricPdf(jpg, w, h) {
+    var PW = 595.28, PH = 841.89, sc = Math.min((PW - 40) / w, (PH - 40) / h), dw = w * sc, dh = h * sc, x = (PW - dw) / 2, y = (PH - dh) / 2, i, bin = '';
+    for (i = 0; i < jpg.length; i += 8192) bin += String.fromCharCode.apply(null, jpg.subarray(i, i + 8192));
+    var cs = 'q ' + dw.toFixed(2) + ' 0 0 ' + dh.toFixed(2) + ' ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' cm /Im0 Do Q', objs = [];
+    objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+    objs[2] = '<< /Type /Pages /Kids [3 0 R] /Count 1 >>';
+    objs[3] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + PW + ' ' + PH + '] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>';
+    objs[4] = '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream';
+    objs[5] = '<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bin.length + ' >>\nstream\n' + bin + '\nendstream';
+    var out = '%PDF-1.4\n', offs = [], k;
+    for (k = 1; k < objs.length; k++) { offs[k] = out.length; out += k + ' 0 obj\n' + objs[k] + '\nendobj\n'; }
+    var xr = out.length; out += 'xref\n0 ' + objs.length + '\n0000000000 65535 f \n';
+    for (k = 1; k < objs.length; k++) out += ('0000000000' + offs[k]).slice(-10) + ' 00000 n \n';
+    out += 'trailer\n<< /Size ' + objs.length + ' /Root 1 0 R >>\nstartxref\n' + xr + '\n%%EOF';
+    var u = new Uint8Array(out.length); for (k = 0; k < out.length; k++) u[k] = out.charCodeAt(k) & 255;
+    return u.buffer;
+  }
   function ricOpenUrl(u) { var w = null; try { w = window.open(u, '_blank'); } catch (x) {} if (!w) { try { window.location.href = u; } catch (x) {} } }
   document.addEventListener('input', function (e) {
     var t = e.target; if (!R || !t || !t.dataset) return;
@@ -1268,6 +1285,21 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     if (k === 'clrtec') { clearPad($('#ric-tec')); return; }
     if (k === 'savetec') { var tp = $('#ric-tec'); if (!tp.dataset.has) { note('Disegna prima la firma nel riquadro.', true); return; } AZ.firma = tp.toDataURL('image/png'); azSave(); AZimg = new Image(); AZimg.onload = ricDraw; AZimg.src = AZ.firma; var sv = $('#ric'), y = sv.scrollTop, op = $('#ric-az').open; sv.innerHTML = ricHTML(); $('#ric-az').open = op; sv.scrollTop = y; initPad($('#ric-pad'), ricDraw); initPad($('#ric-tec')); note('Firma salvata: la useremo in tutte le ricevute.'); return; }
     if (k === 'deltec') { AZ.firma = null; AZimg = null; azSave(); var sv2 = $('#ric'), y2 = sv2.scrollTop; sv2.innerHTML = ricHTML(); $('#ric-az').open = true; sv2.scrollTop = y2; initPad($('#ric-pad'), ricDraw); initPad($('#ric-tec')); ricDraw(); return; }
+    if (k === 'wab') {
+      var nb = ricPhone(R.tel), tb = encodeURIComponent(ricText()), wl = 'https://wa.me/' + nb + '?text=' + tb;
+      if (!nb) note('Manca il numero del cliente sulla scheda: scegli tu il contatto in WhatsApp Business.', true);
+      if (/android/i.test(navigator.userAgent)) { try { window.location.href = 'intent://send?' + (nb ? 'phone=' + nb + '&' : '') + 'text=' + tb + '#Intent;scheme=whatsapp;package=com.whatsapp.w4b;S.browser_fallback_url=' + encodeURIComponent(wl) + ';end'; } catch (x) { ricOpenUrl(wl); } }
+      else ricOpenUrl(wl);
+      return;
+    }
+    if (k === 'sharepdf') {
+      var jb = await ricBlob(); if (!jb) { note('Non sono riuscito a creare la ricevuta.', true); return; }
+      var pdfb = ricPdf(new Uint8Array(await jb.arrayBuffer()), 900, 1273), pf = null;
+      try { pf = new File([pdfb], ricName().replace(/\.jpe?g$/i, '') + '.pdf', { type: 'application/pdf' }); } catch (x) {}
+      if (pf && navigator.canShare && navigator.canShare({ files: [pf] })) { try { await navigator.share({ files: [pf], title: 'Ricevuta', text: ricText() }); } catch (x) { if (x && x.name !== 'AbortError') note('Condivisione non riuscita.', true); } }
+      else { var a2 = document.createElement('a'); a2.href = URL.createObjectURL(pf || new Blob([pdfb], { type: 'application/pdf' })); a2.download = ricName().replace(/\.jpe?g$/i, '') + '.pdf'; document.body.appendChild(a2); a2.click(); setTimeout(function () { URL.revokeObjectURL(a2.href); a2.remove(); }, 4000); note('PDF salvato: allegalo da WhatsApp Business.'); }
+      return;
+    }
     if (k === 'wa') { var n = ricPhone(R.tel); ricOpenUrl('https://wa.me/' + n + '?text=' + encodeURIComponent(ricText())); if (!n) note('Manca il numero del cliente: scegli tu il contatto in WhatsApp.'); return; }
     if (k === 'sms') { var n2 = ricPhone(R.tel); ricOpenUrl('sms:' + (n2 ? '+' + n2 : '') + '?&body=' + encodeURIComponent(ricText())); return; }
     if (k === 'share' || k === 'save') {
@@ -1671,7 +1703,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v51</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v52</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
