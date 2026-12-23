@@ -943,6 +943,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
 
   /* riconoscimento dello stesso cliente: nome, indirizzo (via + civico + comune) o telefono */
   function sig(x) {
+    if (/^(interventi?o?straordinar|straordinar)/.test(norm(x.nome))) return { n: '', a: '', t: [] }; /* v53: «Intervento straordinario» è una dicitura, non un cliente */
     var tel = String(x.telefono || '').match(/\d[\d\s.\/-]{4,}\d/g) || [];
     return {
       n: norm(x.nome),
@@ -1703,7 +1704,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v52</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v53</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
