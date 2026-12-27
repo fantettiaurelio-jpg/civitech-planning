@@ -1507,7 +1507,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   async function openViewer(id) {
     var m = APPD.files[id], blob = m && await apBlob(id); if (!blob) { note('Non trovo il file su questo telefono.', true); return; }
     var el = $('#pdfv'), isPdf = /pdf/i.test(m.mime) || /\.pdf$/i.test(m.name);
-    VW = { id: id, z: 1, n: 1, doc: null, tok: 0, task: null, url: null, pdf: isPdf };
+    VW = { id: id, z: 1, n: 1, doc: null, tok: 0, task: null, url: null, pdf: isPdf, sh: true, img: null };
     if (isPdf) {
       if (!window.pdfjsLib) {
         VW.url = URL.createObjectURL(blob); var a = document.createElement('a'); a.href = VW.url; a.target = '_blank'; a.rel = 'noopener'; a.download = m.name; document.body.appendChild(a); a.click(); a.remove();
@@ -1519,26 +1519,51 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     el.hidden = false;
     el.innerHTML = '<div class="pv-top"><h2 style="font-size:16px;text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0">' + esc(m.name) + '</h2><button type="button" class="btn" data-vw="close">Chiudi</button></div>' +
       '<div class="vwbar">' + (isPdf ? '<button type="button" class="btn" data-vw="prev" aria-label="Pagina precedente">◀</button><input id="vw-pg" type="text" inputmode="numeric" aria-label="Pagina" value="1"><span id="vw-of" class="foot">/ ' + VW.doc.numPages + '</span><button type="button" class="btn" data-vw="next" aria-label="Pagina successiva">▶</button>' : '') +
-      '<button type="button" class="btn" data-vw="zout" aria-label="Riduci">−</button><button type="button" class="btn" data-vw="zin" aria-label="Ingrandisci">+</button></div><div id="vw-body"></div>';
+      '<button type="button" class="btn" data-vw="zout" aria-label="Riduci">−</button><button type="button" class="btn" data-vw="zin" aria-label="Ingrandisci">+</button><button type="button" class="btn primary" id="vw-sh" data-vw="sharp" aria-pressed="true">Nitido: sì</button></div><div id="vw-body"></div>';
     vwDraw(); el.scrollTop = 0;
   }
-  async function vwDraw() {
-    var V = VW; if (!V) return; var body = $('#vw-body');
-    if (!V.pdf) { body.innerHTML = '<img alt="Immagine" src="' + V.url + '" style="width:' + Math.round(V.z * 100) + '%">'; return; }
-    var tok = ++V.tok, pg = await V.doc.getPage(V.n); if (tok !== V.tok || !VW) return;
-    var v1 = pg.getViewport({ scale: 1 }), w = Math.max(200, body.clientWidth - 16), sc = w / v1.width * V.z, dpr = Math.min(window.devicePixelRatio || 1, 2), vp = pg.getViewport({ scale: sc * dpr });
-    var cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height); cv.style.width = Math.floor(vp.width / dpr) + 'px'; cv.style.height = Math.floor(vp.height / dpr) + 'px';
-    if (V.task) { try { V.task.cancel(); } catch (x) {} }
-    V.task = pg.render({ canvasContext: cv.getContext('2d'), canvas: cv, viewport: vp });
-    try { await V.task.promise; } catch (x) { return; }
-    if (tok !== V.tok || !VW) return; body.innerHTML = ''; body.appendChild(cv);
-    var inp = $('#vw-pg'); if (inp) inp.value = V.n; window.scrollTo(0, 0); var pe = $('#pdfv'); if (pe) pe.scrollTop = 0;
+  /* v56: nitidezza. Resa ad alta risoluzione + maschera di contrasto (testo, numeri, codici piu' netti) */
+  function vwSharpen(cv, amt) {
+    var ctx = cv.getContext('2d'), w = cv.width, h = cv.height; if (w < 3 || h < 3) return;
+    var im; try { im = ctx.getImageData(0, 0, w, h); } catch (x) { return; }
+    var d = im.data, o = new Uint8ClampedArray(d), x, y, i, c, k = amt, st = w * 4;
+    for (y = 1; y < h - 1; y++) for (x = 1; x < w - 1; x++) {
+      i = (y * w + x) * 4;
+      for (c = 0; c < 3; c++) o[i + c] = d[i + c] + k * (4 * d[i + c] - d[i + c - 4] - d[i + c + 4] - d[i + c - st] - d[i + c + st]);
+    }
+    im.data.set(o); ctx.putImageData(im, 0, 0);
   }
-  function closeViewer() { if (VW) { if (VW.task) { try { VW.task.cancel(); } catch (x) {} } if (VW.url) URL.revokeObjectURL(VW.url); if (VW.doc) { try { VW.doc.destroy(); } catch (x) {} } } VW = null; var el = $('#pdfv'); el.hidden = true; el.innerHTML = ''; }
+  async function vwDraw() {
+    var V = VW; if (!V) return; var body = $('#vw-body'), tok = ++V.tok, dpr = window.devicePixelRatio || 1;
+    var cssW = Math.max(200, body.clientWidth - 16) * V.z, R = Math.min(3.5, Math.max(2, dpr * 1.5)), cv = document.createElement('canvas'), ctx, MAXPX = 9e6;
+    if (V.task) { try { V.task.cancel(); } catch (x) {} V.task = null; }
+    if (!V.pdf) {
+      if (!V.img) { V.img = await new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = V.url; }); }
+      if (tok !== V.tok || !VW) return; if (!V.img) { note('Non riesco a mostrare questa immagine.', true); return; }
+      var nw = V.img.naturalWidth, nh = V.img.naturalHeight, tw = Math.min(nw, Math.round(cssW * R)), th = Math.round(tw * nh / nw);
+      if (tw * th > MAXPX) { tw = Math.round(Math.sqrt(MAXPX * nw / nh)); th = Math.round(tw * nh / nw); }
+      cv.width = tw; cv.height = th; ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(V.img, 0, 0, tw, th);
+      cv.style.width = Math.round(cssW) + 'px'; cv.style.height = Math.round(cssW * nh / nw) + 'px';
+    } else {
+      var pg = await V.doc.getPage(V.n); if (tok !== V.tok || !VW) return;
+      var v1 = pg.getViewport({ scale: 1 }), sc = cssW / v1.width, rs = sc * R;
+      if (v1.width * rs * v1.height * rs > MAXPX) rs = Math.sqrt(MAXPX / (v1.width * v1.height));
+      var vp = pg.getViewport({ scale: rs });
+      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height); cv.style.width = Math.round(cssW) + 'px'; cv.style.height = Math.round(cssW * v1.height / v1.width) + 'px';
+      V.task = pg.render({ canvasContext: cv.getContext('2d'), canvas: cv, viewport: vp });
+      try { await V.task.promise; } catch (x) { return; }
+      if (tok !== V.tok || !VW) return;
+    }
+    if (V.sh) vwSharpen(cv, 0.45);
+    body.innerHTML = ''; body.appendChild(cv);
+    var inp = $('#vw-pg'); if (inp) inp.value = V.n; var pe = $('#pdfv'); if (pe) pe.scrollTop = 0;
+  }
+  function closeViewer() { if (VW) { if (VW.task) { try { VW.task.cancel(); } catch (x) {} } if (VW.url) URL.revokeObjectURL(VW.url); VW.img = null; if (VW.doc) { try { VW.doc.destroy(); } catch (x) {} } } VW = null; var el = $('#pdfv'); el.hidden = true; el.innerHTML = ''; }
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('#pdfv [data-vw]'); if (!b || !VW) return; var k = b.dataset.vw;
     if (k === 'close') { closeViewer(); return; }
-    if (k === 'zin') VW.z = Math.min(4, VW.z * 1.25); else if (k === 'zout') VW.z = Math.max(0.5, VW.z / 1.25);
+    if (k === 'sharp') { VW.sh = !VW.sh; b.textContent = 'Nitido: ' + (VW.sh ? 's\u00ec' : 'no'); b.classList.toggle('primary', VW.sh); b.setAttribute('aria-pressed', VW.sh); }
+    else if (k === 'zin') VW.z = Math.min(6, VW.z * 1.25); else if (k === 'zout') VW.z = Math.max(0.5, VW.z / 1.25);
     else if (k === 'next' && VW.doc && VW.n < VW.doc.numPages) VW.n++; else if (k === 'prev' && VW.n > 1) VW.n--;
     vwDraw();
   });
@@ -1806,7 +1831,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v55</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v56</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
