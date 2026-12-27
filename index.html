@@ -1368,18 +1368,30 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     }).join('');
   }
   function apList(tipo) { return Object.keys(APPD.files).map(function (k) { return APPD.files[k]; }).filter(function (m) { return apFit(m) && m.tipo === tipo; }).sort(function (a, b) { return a.added - b.added; }); }
+  var APSTAT = null;
+  function apStat(msg, err) { APSTAT = msg ? { m: msg, e: !!err } : null; if (AP) renderAp(); if (LIBR) renderLibr(); }
+  function apStatHTML() { return APSTAT ? '<div class="ro-banner" role="status" style="' + (APSTAT.e ? 'border-color:#c0392b;' : 'border-color:#1a7f37;') + '"><b style="text-transform:none;color:' + (APSTAT.e ? '#c0392b' : '#1a7f37') + '">' + APSTAT.m + '</b></div>' : ''; }
   async function apAdd(tipo, files, mk0, mod0) {
-    var n = 0, i, f, m, ok;
+    var okN = [], bad = [], i, f, m, buf, nm, ok, chk;
+    var mk = mk0 || (AP && AP.mk), mod = mod0 || ((apSc() || {}).caldaia || '');
     for (i = 0; i < files.length; i++) {
-      f = files[i]; if (!f || !f.size) continue;
-      m = { id: 'a' + rid(), mk: mk0 || AP.mk, mod: mod0 || (apSc() || {}).caldaia || '', tipo: tipo, name: f.name || (tipo === 'esploso' ? 'Esploso' : 'Manuale'), mime: f.type || (/\.pdf$/i.test(f.name || '') ? 'application/pdf' : 'application/octet-stream'), size: f.size, added: Date.now() };
-      ok = await adbTx('blob', 'readwrite', function (st) { return st.put({ id: m.id, blob: f }); });
-      if (ok) await adbTx('meta', 'readwrite', function (st) { return st.put(m); }); else APPD.mem[m.id] = f;
-      APPD.files[m.id] = m; n++;
+      f = files[i]; nm = (f && f.name) || (tipo === 'esploso' ? 'Esploso' : 'Manuale');
+      apStat('Salvataggio in corso: ' + esc(nm) + (f && f.size ? ' (' + apSize(f.size) + ')' : '') + '\u2026 non chiudere.');
+      buf = null; try { buf = await f.arrayBuffer(); } catch (x) {}
+      if (!buf || !buf.byteLength) { bad.push(esc(nm) + ': il telefono non mi lascia leggere il file (prova a salvarlo di nuovo in Download)'); continue; }
+      m = { id: 'a' + rid(), mk: mk, mod: mod, tipo: tipo, name: nm, mime: f.type || (/\.pdf$/i.test(nm) ? 'application/pdf' : 'application/octet-stream'), size: buf.byteLength, added: Date.now() };
+      ok = await adbTx('blob', 'readwrite', function (st) { return st.put({ id: m.id, buf: buf, type: m.mime }); });
+      chk = ok ? await adbTx('blob', 'readonly', function (st) { return st.get(m.id); }) : null;
+      if (chk && chk.buf && chk.buf.byteLength === buf.byteLength && await adbTx('meta', 'readwrite', function (st) { return st.put(m); })) { APPD.files[m.id] = m; okN.push(esc(nm) + ' (' + apSize(m.size) + ')'); }
+      else { await adbTx('blob', 'readwrite', function (st) { return st.delete(m.id); }); APPD.mem[m.id] = new Blob([buf], { type: m.mime }); m.temp = true; APPD.files[m.id] = m; bad.push(esc(nm) + ': NON salvato in modo permanente (spazio insufficiente o archivio bloccato): si perde alla chiusura dell\u2019app'); }
     }
-    if (AP) renderAp(); if (LIBR) renderLibr(); note(n ? (n === 1 ? 'File salvato su questo telefono.' : n + ' file salvati su questo telefono.') : 'Non sono riuscito a leggere il file.', !n);
+    var msg = '';
+    if (okN.length) msg += '\u2713 Salvato su questo telefono, per \u00ab' + esc(mod) + '\u00bb: ' + okN.join(', ') + '.';
+    if (bad.length) msg += (msg ? '<br>' : '') + '\u26A0 ' + bad.join('<br>\u26A0 ');
+    apStat(msg || 'Nessun file ricevuto.', !okN.length || bad.length);
+    note(okN.length && !bad.length ? 'File salvato.' : 'Salvataggio non riuscito: leggi il messaggio in alto.', !okN.length || bad.length);
   }
-  async function apBlob(id) { if (APPD.mem[id]) return APPD.mem[id]; var r = await adbTx('blob', 'readonly', function (st) { return st.get(id); }); return r && r.blob ? r.blob : null; }
+  async function apBlob(id) { if (APPD.mem[id]) return APPD.mem[id]; var r = await adbTx('blob', 'readonly', function (st) { return st.get(id); }); return r && r.blob ? r.blob : (r && r.buf ? new Blob([r.buf], { type: r.type || 'application/octet-stream' }) : null); }
   async function apDel(id) { await adbTx('blob', 'readwrite', function (st) { return st.delete(id); }); await adbTx('meta', 'readwrite', function (st) { return st.delete(id); }); delete APPD.mem[id]; delete APPD.files[id]; }
 
   /* ---- ordine ricambi ---- */
@@ -1396,12 +1408,12 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     return L.join('\n');
   }
   function apFileHTML(m) {
-    return '<div class="al"><b>' + esc(m.name) + '</b><span class="foot" style="text-align:left">' + apSize(m.size) + ' · ' + esc(fmtShort(new Date(m.added).toISOString().slice(0, 10))) + '</span><div class="row"><button type="button" class="btn primary" data-ap="open" data-id="' + m.id + '">Apri</button><button type="button" class="btn danger' + (AP.cf === m.id ? ' on' : '') + '" data-ap="del" data-id="' + m.id + '">' + (AP.cf === m.id ? 'Tocca ancora' : 'Elimina') + '</button></div></div>';
+    return '<div class="al"><b>' + esc(m.name) + '</b><span class="foot" style="text-align:left">' + (APPD.mem[m.id] ? '<b style="color:#c0392b">NON SALVATO · </b>' : '') + apSize(m.size) + ' · ' + esc(fmtShort(new Date(m.added).toISOString().slice(0, 10))) + '</span><div class="row"><button type="button" class="btn primary" data-ap="open" data-id="' + m.id + '">Apri</button><button type="button" class="btn danger' + (AP.cf === m.id ? ' on' : '') + '" data-ap="del" data-id="' + m.id + '">' + (AP.cf === m.id ? 'Tocca ancora' : 'Elimina') + '</button></div></div>';
   }
   function apHTML() {
     var s = apSc(); if (!s) return '<div class="pv-top"><h2>Apparecchio</h2><button type="button" class="btn" data-ap="close">Chiudi</button></div><p class="foot">Scheda non trovata.</p>';
     var man = apList('manuale'), exp = apList('esploso'), h = '<div class="pv-top"><h2>Apparecchio</h2><button type="button" class="btn" data-ap="close">Chiudi</button></div><div class="wrap pv-body">';
-    h += '<div class="ro-banner"><b style="text-transform:none">' + esc(s.caldaia) + '</b><span class="foot" style="text-align:left">Manuali ed esplosi restano memorizzati su questo telefono e si ritrovano da soli su tutte le schede con questo stesso modello.' + (APPD.ok ? '' : ' Attenzione: questo telefono non permette l’archivio, i file restano solo finché l’app è aperta.') + '</span></div>';
+    h += apStatHTML() + '<div class="ro-banner"><b style="text-transform:none">' + esc(s.caldaia) + '</b><span class="foot" style="text-align:left">Manuali ed esplosi restano memorizzati su questo telefono e si ritrovano da soli su tutte le schede con questo stesso modello.' + (APPD.ok ? '' : ' Attenzione: questo telefono non permette l’archivio, i file restano solo finché l’app è aperta.') + '</span></div>';
     h += '<h3 class="pv-h">Manuale tecnico</h3>' + (man.length ? man.map(apFileHTML).join('') : '<p class="foot" style="text-align:left">Nessun manuale caricato.</p>') + apSimHTML('manuale') +
       '<div class="btn primary pv-pick">Carica manuale (PDF)<input type="file" id="ap-up-manuale" accept="application/pdf,image/*" multiple aria-label="Carica manuale tecnico"></div>';
     h += '<h3 class="pv-h">Esploso</h3>' + (exp.length ? exp.map(apFileHTML).join('') : '<p class="foot" style="text-align:left">Nessun esploso caricato.</p>') + apSimHTML('esploso') +
@@ -1427,7 +1439,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     AP = { sid: sid, pid: l.pid, mk: apKey(l.s), cf: null, incl: true, photos: [] };
     var el = $('#app'); el.hidden = false; document.body.style.overflow = 'hidden'; renderAp(); el.scrollTop = 0;
   }
-  function closeAp() { if (AP) AP.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); AP = null; var el = $('#app'); el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; HC = {}; render(); }
+  function closeAp() { APSTAT = null; if (AP) AP.photos.forEach(function (p) { URL.revokeObjectURL(p.url); }); AP = null; var el = $('#app'); el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; HC = {}; render(); }
   function apOpenUrl(u) { var w = null; try { w = window.open(u, '_blank'); } catch (x) {} if (!w) { try { window.location.href = u; } catch (x) {} } }
   document.addEventListener('input', function (e) {
     var t = e.target; if (!AP || !t) return;
@@ -1443,8 +1455,8 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
     var t = e.target; if (!AP || !t) return;
     if (t.id === 'ap-incl') { AP.incl = t.checked; var m0 = $('#ap-msg'); if (m0) m0.value = orderText(); return; }
     var files = t.files ? Array.prototype.slice.call(t.files) : [];
-    if (t.id === 'ap-up-manuale') { t.value = ''; apAdd('manuale', files); }
-    else if (t.id === 'ap-up-esploso' || t.id === 'ap-cam-esploso') { t.value = ''; apAdd('esploso', files); }
+    if (t.id === 'ap-up-manuale') { apAdd('manuale', files).then(function () { try { t.value = ''; } catch (x) {} }); }
+    else if (t.id === 'ap-up-esploso' || t.id === 'ap-cam-esploso') { apAdd('esploso', files).then(function () { try { t.value = ''; } catch (x) {} }); }
     else if (t.id === 'ap-ph') { t.value = ''; files.forEach(function (f) { AP.photos.push({ file: f, url: URL.createObjectURL(f) }); }); renderAp(); }
   });
   document.addEventListener('click', async function (e) {
@@ -1553,7 +1565,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function libHTML() {
     var h = '<div class="pv-top"><h2>Manuali ed esplosi</h2><button type="button" class="btn" data-lb="close">Chiudi</button></div><div class="wrap pv-body">';
-    h += '<div class="ro-banner"><span class="foot" style="text-align:left">Carica il manuale tecnico o l\u2019esploso con i codici di una caldaia. Restano su questo telefono e si ritrovano da soli su tutte le schede con lo stesso modello' + (APPD.ok ? '' : '. Attenzione: questo telefono non permette l\u2019archivio, i file restano solo finché l\u2019app è aperta') + '.</span></div>';
+    h += apStatHTML() + '<div class="ro-banner"><span class="foot" style="text-align:left">Carica il manuale tecnico o l\u2019esploso con i codici di una caldaia. Restano su questo telefono e si ritrovano da soli su tutte le schede con lo stesso modello' + (APPD.ok ? '' : '. Attenzione: questo telefono non permette l\u2019archivio, i file restano solo finché l\u2019app è aperta') + '.</span></div>';
     h += '<div class="fld"><label for="lb-mod">Modello della caldaia</label><input id="lb-mod" type="text" list="lb-models" autocomplete="off" placeholder="Es. Vaillant ecoTEC Plus 24" value="' + esc(LIBR.mod) + '"><datalist id="lb-models">' + models().map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist></div>';
     h += '<div class="seg" role="group" aria-label="Tipo di file"><button type="button" class="btn' + (LIBR.tipo === 'manuale' ? ' primary' : '') + '" data-lb="tipo" data-v="manuale">Manuale tecnico</button><button type="button" class="btn' + (LIBR.tipo === 'esploso' ? ' primary' : '') + '" data-lb="tipo" data-v="esploso">Esploso con codici</button></div>';
     h += '<div class="pv-row"><div class="btn primary pv-pick">' + ICON.up + 'Carica ' + (LIBR.tipo === 'esploso' ? 'esploso' : 'manuale') + '<input type="file" id="lb-up" accept="application/pdf,image/*" multiple aria-label="Carica file"></div><div class="btn pv-pick">' + ICON.cam + 'Foto<input type="file" id="lb-cam" accept="image/*" capture="environment" aria-label="Fotografa"></div></div>';
@@ -1569,16 +1581,16 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function renderLibr() { var el = $('#lib'); if (!el || !LIBR) return; var y = el.scrollTop; el.innerHTML = libHTML(); el.scrollTop = y; }
   function openLibr() { LIBR = { mod: '', tipo: 'manuale', cf: null }; var el = $('#lib'); el.hidden = false; document.body.style.overflow = 'hidden'; renderLibr(); el.scrollTop = 0; }
-  function closeLibr() { LIBR = null; var el = $('#lib'); el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; render(); }
+  function closeLibr() { APSTAT = null; LIBR = null; var el = $('#lib'); el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; render(); }
   document.addEventListener('input', function (e) { var t = e.target; if (LIBR && t && t.id === 'lb-mod') LIBR.mod = t.value; });
   document.addEventListener('change', function (e) {
     var t = e.target; if (!LIBR || !t) return;
     if (t.id === 'lb-mod') { LIBR.mod = t.value; return; }
     if (t.id === 'lb-up' || t.id === 'lb-cam') {
-      var files = t.files ? Array.prototype.slice.call(t.files) : []; t.value = '';
+      var files = t.files ? Array.prototype.slice.call(t.files) : [];
       var mod = (LIBR.mod || '').trim(), mk = norm(mod);
-      if (!mk) { note('Scrivi prima il modello della caldaia, poi carica il file.', true); var mi = $('#lb-mod'); if (mi) mi.focus(); return; }
-      apAdd(t.id === 'lb-cam' ? 'esploso' : LIBR.tipo, files, mk, mod);
+      if (!mk) { t.value = ''; apStat('⚠ Scrivi prima il modello della caldaia, poi carica di nuovo il file.', true); note('Manca il modello della caldaia.', true); var mi = $('#lb-mod'); if (mi) mi.focus(); return; }
+      apAdd(t.id === 'lb-cam' ? 'esploso' : LIBR.tipo, files, mk, mod).then(function () { try { t.value = ''; } catch (x) {} });
     }
   });
   document.addEventListener('click', async function (e) {
@@ -1794,7 +1806,7 @@ label.btn { cursor: pointer; -webkit-tap-highlight-color: transparent; user-sele
   }
   function hdrHTML() {
     var p = current(), n = archived().length;
-    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v54</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
+    var h = '<div class="brand"><button type="button" class="burger" data-act="menu" aria-label="Menu" aria-expanded="' + !!S.menu + '">&#9776;</button><h1>Civitech <span>Planning</span></h1><div class="when"><span class="ver">v55</span> <span class="dt">' + (S.view === 'oggi' && p ? esc(fmtShort(p.date)) : '') + '</span><button type="button" id="sync" class="sync ' + syncCls() + '" data-act="syncnow">' + esc(syncTxt()) + '</button></div></div>';
     if (S.menu) h += menuHTML();
     if (S.view === 'detail') h += '<button type="button" class="back" data-act="tab" data-v="archivio">← Archivio</button>';
     /* Oggi / Archivio: nel menu */
